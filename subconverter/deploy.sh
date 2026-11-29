@@ -656,16 +656,27 @@ case "$MODE" in
   2)
     if ensure_acme; then
       log_progress "   (为公网 IP $PUBIP 申请证书，80 端口要能从公网访问)"
-      systemctl stop nginx >/dev/null 2>&1 || true
-      rc=0
-      # ⚠️ pre/post hook 必带(2026-11-21 修): standalone 验证要独占 80, 而部署完 nginx 就占着 80,
-      #    不带 hook → acme 的续签 cron **每次都失败**, 短命证书(7 天)一过期就全站 TLS 报错。
-      #    实测事故: 192.220.52.8 的 IP 证书 Nov 12 过期, 客户端 "certificate has expired"。
-      #    acme.sh 会把这两个 hook 写进续签配置, 以后 cron 自动续也会先停后起 nginx。
-      "$ACME" --issue --server letsencrypt --cert-profile shortlived --days 3 \
-        -d "$PUBIP" --standalone \
-        --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx" || rc=$?
+      # ⚠️ 用 **webroot** 验证, 不要再用 standalone + 停/起 nginx(2026-11-29 修, 事故教训):
+      #    standalone 必须独占 80 → 只能先 `systemctl stop nginx`; 而 acme.sh 的续签 cron
+      #    **每次都会先跑 pre-hook 再判断"还没到续期时间"**, 于是 skip 掉、post-hook 不执行
+      #    → nginx 被停在那里再也没起来, 订阅 51200 直接 connection refused(实测 192.220.52.8,
+      #    Nov 28 04:51 停的, 一直到 Nov 29 15:41 用户报障才发现)。
+      #    webroot 让 nginx 一直活着: 只要 80 上的默认站能对外提供 /.well-known/acme-challenge/ 就行。
+      mkdir -p /var/www/html
       systemctl start nginx >/dev/null 2>&1 || true
+      rc=0
+      "$ACME" --issue --server letsencrypt --cert-profile shortlived --days 3 \
+        -d "$PUBIP" -w /var/www/html || rc=$?
+      if [ "$rc" != "0" ] && [ "$rc" != "2" ]; then
+        # webroot 失败(默认站被删/80 被占) → 退回 standalone, 但这次手动停、手动起, 不依赖 hook
+        log_progress "   (webroot 没成功, 退回 standalone 再试一次...)"
+        systemctl stop nginx >/dev/null 2>&1 || true
+        rc=0
+        "$ACME" --issue --server letsencrypt --cert-profile shortlived --days 3 \
+          -d "$PUBIP" --standalone || rc=$?
+        systemctl start nginx >/dev/null 2>&1 || true
+      fi
+      systemctl is-active --quiet nginx || systemctl start nginx >/dev/null 2>&1 || true
       if [ "$rc" = "0" ] || [ "$rc" = "2" ]; then
         if save_issued "$PUBIP" /etc/nginx/ssl/ip.crt /etc/nginx/ssl/ip.key \
            && openssl x509 -in /etc/nginx/ssl/ip.crt -noout -checkend 0 >/dev/null 2>&1; then
