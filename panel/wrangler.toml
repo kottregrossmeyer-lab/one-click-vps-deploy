@@ -61,3 +61,11 @@ new_sqlite_classes = ["Quota"]
 # routes = [
 #   { pattern = "panel.example.com", custom_domain = true }
 # ]
+
+# Optional: storage so the serverless subscription converter can hand out
+# shareable subscription links (/s/<token>). R2 bucket (recommended, strongly
+# consistent) or KV namespace, both bound as SUBS. Without it, the converter
+# still works but only returns results inline.
+# [[r2_buckets]]
+# binding = "SUBS"
+# bucket_name = "<your bucket>"

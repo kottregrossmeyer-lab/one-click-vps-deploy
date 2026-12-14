@@ -97,9 +97,8 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 <div id="cvres" class="hide" style="margin-top:12px">
 <div class="hint" id="cvsum"></div>
 <div class="hint" id="cvlist" style="white-space:pre-wrap"></div>
-<div class="hit" style="margin-top:8px"><div class="hk"><b data-i="cv_clash">Clash / Mihomo config</b><div class="hv"><button class="sec" id="cvdcp" data-i="copy">Copy</button><button class="sec" id="cvddl" data-i="cv_dl">Download</button></div></div><pre id="cvdclash" style="min-height:120px;max-height:260px"></pre></div>
-<div class="hit" style="margin-top:8px"><div class="hk"><b data-i="cv_singbox">sing-box config</b><div class="hv"><button class="sec" id="cvscp" data-i="copy">Copy</button><button class="sec" id="cvsdl" data-i="cv_dl">Download</button></div></div><pre id="cvdsingbox" style="min-height:120px;max-height:260px"></pre></div>
-<div class="hit" style="margin-top:8px"><div class="hk"><b data-i="cv_links">Node share links</b><div class="hv"><button class="sec" id="cvlcp" data-i="copy">Copy</button><button class="sec" id="cvldl" data-i="cv_dl">Download</button></div></div><pre id="cvdlinks" style="min-height:120px;max-height:260px"></pre></div>
+<div class="hit" style="margin-top:8px"><div class="hk"><b data-i="cv_link">Subscription link</b><div class="hv"><button class="sec" id="cvlcp" data-i="copy">Copy</button></div></div><pre id="cvdlink" style="min-height:40px;max-height:90px"></pre></div>
+<div class="hit" style="margin-top:8px"><div class="hk"><b data-i="cv_fmt">Format-specific links</b></div><div class="hint" style="margin:4px 0 0" data-i="cv_fmt_hint"></div><div class="row" style="margin-top:8px"><button class="sec" id="cvfclash" data-i="cv_copy_clash">Copy Clash link</button><button class="sec" id="cvfsingbox" data-i="cv_copy_singbox">Copy sing-box link</button><button class="sec" id="cvfb64" data-i="cv_copy_b64">Copy base64 link</button></div><pre id="cvfmtlinks" style="min-height:60px;max-height:160px;margin-top:8px"></pre></div>
 </div>
 </div>
 <div class="row" id="dryrow"><label style="margin:0"><input type="checkbox" id="dry" style="width:auto"> <span data-i="dry">Dry run (download + syntax check only, nothing executed)</span></label></div>
@@ -158,6 +157,9 @@ const I={
   cv_clash:'Clash / Mihomo config',cv_singbox:'sing-box config',cv_links:'Node share links',
   cv_sum:'Kept {n} node(s) (VLESS {v}, HY2 {h}).',cv_ign:'Skipped: {x}',
   cv_err_empty:'Paste a subscription URL, node links or subscription content first',
+  cv_link:'Subscription link (paste into your client — format auto-detected)',
+  cv_fmt:'Format-specific links',cv_fmt_hint:'The link above works for every client; or force a format with these:',
+  cv_copy_clash:'Copy Clash link',cv_copy_singbox:'Copy sing-box link',cv_copy_b64:'Copy base64 link',
   langLabel:'Language'
  },
  zh:{
@@ -202,6 +204,9 @@ const I={
   cv_clash:'Clash / Mihomo 配置',cv_singbox:'sing-box 配置',cv_links:'节点分享链接',
   cv_sum:'保留 {n} 个节点（VLESS {v}，HY2 {h}）。',cv_ign:'已跳过：{x}',
   cv_err_empty:'请先填订阅链接、节点链接或订阅内容',
+  cv_link:'订阅链接（直接填进客户端，自动识别格式）',
+  cv_fmt:'固定格式链接',cv_fmt_hint:'上面那条通用链接所有客户端都能用；需要强制格式就用这些：',
+  cv_copy_clash:'复制 Clash 链接',cv_copy_singbox:'复制 sing-box 链接',cv_copy_b64:'复制原始节点链接（base64）',
   langLabel:'语言'
  }
 };
@@ -417,15 +422,14 @@ function cvDownload(name,text){if(!text)return;const blob=new Blob([text],{type:
 function renderCvSummary(){if(!CVLAST)return;const r=CVLAST;const ent=Object.entries(r.ignored||{}).filter(([k,v])=>v>0);let ign='';if(ent.length)ign=' '+L('cv_ign').replace('{x}',ent.map(([k,v])=>k+'×'+v).join(', '));$('cvsum').textContent=L('cv_sum').replace('{n}',r.count).replace('{v}',r.vless).replace('{h}',r.hy2)+ign;const nl=r.nodeList||[];$('cvlist').textContent=nl.length?nl.map((n,i)=>(i+1)+'. '+n.name+' ['+(n.type==='vless'?'VLESS':'HY2')+']').join('\n'):''}
 async function doConvert(){if(running)return;const input=$('cvin').value;if(!input.trim()){$('cvst').textContent=L('cv_err_empty');return}
  $('cvgo').disabled=true;$('cvst').textContent=L('cv_working');$('cvres').classList.add('hide');CVLAST=null;
- try{const r=await api('convert',{input});CVBUF.clash=r.clash||'';CVBUF.singbox=r.singbox||'';CVBUF.links=r.links||'';CVLAST=r;
-  $('cvdclash').textContent=CVBUF.clash;$('cvdsingbox').textContent=CVBUF.singbox;$('cvdlinks').textContent=CVBUF.links;
+ try{const r=await api('convert',{input});const fl=r.formatLinks||{};CVBUF.link=r.link||'';CVBUF.clash=fl.clash||'';CVBUF.singbox=fl.singbox||'';CVBUF.b64=fl.b64||'';CVLAST=r;
+  $('cvdlink').textContent=CVBUF.link;$('cvfmtlinks').textContent=[['Clash',CVBUF.clash],['sing-box',CVBUF.singbox],['base64',CVBUF.b64]].filter(x=>x[1]).map(x=>x[0]+': '+x[1]).join('\n');
   renderCvSummary();$('cvres').classList.remove('hide');$('cvst').textContent=''}
  catch(e){$('cvst').textContent=L('err')+e.message;if(/人机|human/i.test(e.message||''))mountGate()}
  $('cvgo').disabled=false}
 $('cvgo').onclick=doConvert;
-$('cvdcp').onclick=e=>cvCopy(CVBUF.clash,e.target);$('cvddl').onclick=()=>cvDownload('clash-config.yaml',CVBUF.clash);
-$('cvscp').onclick=e=>cvCopy(CVBUF.singbox,e.target);$('cvsdl').onclick=()=>cvDownload('singbox-config.json',CVBUF.singbox);
-$('cvlcp').onclick=e=>cvCopy(CVBUF.links,e.target);$('cvldl').onclick=()=>cvDownload('nodes.txt',CVBUF.links);
+$('cvlcp').onclick=e=>cvCopy(CVBUF.link,e.target);
+$('cvfclash').onclick=e=>cvCopy(CVBUF.clash,e.target);$('cvfsingbox').onclick=e=>cvCopy(CVBUF.singbox,e.target);$('cvfb64').onclick=e=>cvCopy(CVBUF.b64,e.target);
 restoreLogin();
 applyLang();
 loadInfo();

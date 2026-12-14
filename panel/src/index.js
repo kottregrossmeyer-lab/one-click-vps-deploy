@@ -3,6 +3,7 @@
 // No password/key/link is ever logged or stored server-side. State the browser needs to resume
 // is returned as an AES-GCM "ticket" (key = Worker secret TICKET_KEY, expires in 6h).
 import { connect } from 'edgeport/ssh';
+import { connect as tcpConnect } from 'cloudflare:sockets';
 import PAGE from './page.html';
 import { convertInput } from './convert.js';
 
@@ -313,6 +314,118 @@ function privateHostname(h) {
   }
   return false;
 }
+const isIpv4Literal = (h) => /^\d{1,3}(\.\d{1,3}){3}$/.test(String(h || ''));
+function b64text(str) {
+  const bytes = enc.encode(String(str || ''));
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+const randToken = (n = 16) => b64u(crypto.getRandomValues(new Uint8Array(n)));
+async function subStore(env, token, data) {
+  if (!env.SUBS) return false;
+  await env.SUBS.put('s/' + token, JSON.stringify(data));
+  return true;
+}
+async function subLoad(env, token) {
+  if (!env.SUBS) return null;
+  try {
+    const obj = await env.SUBS.get('s/' + token);
+    if (!obj) return null;
+    if (typeof obj === 'string') { try { return JSON.parse(obj); } catch { return null; } }
+    if (typeof obj.json === 'function') { try { return await obj.json(); } catch { return null; } }
+    return null;
+  } catch { return null; }
+}
+function dechunk(bytes) {
+  const parts = []; let i = 0;
+  while (i < bytes.length) {
+    let j = i;
+    while (j < bytes.length - 1 && !(bytes[j] === 13 && bytes[j + 1] === 10)) j++;
+    const size = parseInt(new TextDecoder().decode(bytes.subarray(i, j)).split(';')[0].trim(), 16);
+    if (!Number.isFinite(size) || size === 0) break;
+    const start = j + 2;
+    parts.push(bytes.subarray(start, Math.min(start + size, bytes.length)));
+    i = start + size + 2;
+  }
+  let total = 0; for (const c of parts) total += c.length;
+  const out = new Uint8Array(total); let off = 0;
+  for (const c of parts) { out.set(c, off); off += c.length; }
+  return out;
+}
+// CF Workers fetch() 不允许直接请求 IP 字面量(Known issues)，IP:端口 的订阅用 TCP/TLS socket 手动发 HTTP/1.1 兜底
+async function fetchViaSocket(rawUrl, ua) {
+  let cur;
+  try { cur = new URL(rawUrl); } catch { bad('invalid URL'); }
+  for (let hop = 0; hop < 4; hop++) {
+    if (!isIpv4Literal(cur.hostname)) {
+      const r = await fetch(cur.toString(), { headers: { 'user-agent': ua, 'accept': '*/*' }, redirect: 'follow' });
+      if (!r.ok) throw new Error('fetch failed');
+      const buf = await r.arrayBuffer();
+      if (buf.byteLength > MAX_SUB_BYTES) bad('response too large');
+      return new TextDecoder('utf-8', { fatal: false }).decode(buf);
+    }
+    const port = Number(cur.port || (cur.protocol === 'https:' ? 443 : 80));
+    let socket;
+    try {
+      socket = tcpConnect({ hostname: cur.hostname, port }, { secureTransport: cur.protocol === 'https:' ? 'on' : 'off' });
+    } catch { throw new Error('fetch failed'); }
+    let timer = null;
+    try {
+      const writer = socket.writable.getWriter();
+      await writer.write(enc.encode(
+        `GET ${cur.pathname}${cur.search} HTTP/1.1\r\nHost: ${cur.hostname}${cur.port ? ':' + cur.port : ''}\r\n` +
+        `User-Agent: ${ua}\r\nAccept: */*\r\nConnection: close\r\n\r\n`));
+      writer.releaseLock();
+      const reader = socket.readable.getReader();
+      const chunks = []; let total = 0;
+      const timeout = new Promise((_, rej) => { timer = setTimeout(() => { try { socket.close(); } catch {} rej(new Error('fetch timeout')); }, 15000); });
+      const readAll = (async () => {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value && value.byteLength) {
+            total += value.byteLength;
+            if (total > MAX_SUB_BYTES + 65536) bad('response too large');
+            chunks.push(value);
+          }
+        }
+      })();
+      await Promise.race([readAll, timeout]);
+      clearTimeout(timer); timer = null;
+      const merged = new Uint8Array(total); let off = 0;
+      for (const c of chunks) { merged.set(c, off); off += c.byteLength; }
+      const headText = new TextDecoder('latin1').decode(merged);
+      const sep = headText.indexOf('\r\n\r\n');
+      if (sep < 0) throw new Error('fetch failed');
+      const lines = headText.slice(0, sep).split('\r\n');
+      const m = /^HTTP\/\d(?:\.\d)?\s+(\d{3})/.exec(lines[0] || '');
+      const status = m ? Number(m[1]) : 0;
+      const headers = {};
+      for (const ln of lines.slice(1)) {
+        const i = ln.indexOf(':');
+        if (i > 0) headers[ln.slice(0, i).trim().toLowerCase()] = ln.slice(i + 1).trim();
+      }
+      let body = merged.subarray(sep + 4);
+      if ((headers['transfer-encoding'] || '').toLowerCase().includes('chunked')) body = dechunk(body);
+      else if (headers['content-length']) {
+        const n = Number(headers['content-length']);
+        if (Number.isFinite(n)) body = body.subarray(0, Math.min(n, body.length));
+      }
+      if (status >= 300 && status < 400 && headers['location']) {
+        cur = new URL(headers['location'], cur);
+        continue;
+      }
+      if (status < 200 || status >= 300) throw new Error('fetch failed');
+      if (body.byteLength > MAX_SUB_BYTES) bad('response too large');
+      return new TextDecoder('utf-8', { fatal: false }).decode(body);
+    } finally {
+      if (timer) clearTimeout(timer);
+      try { socket.close(); } catch {}
+    }
+  }
+  throw new Error('fetch failed');
+}
 async function fetchSubscription(rawUrl) {
   let u;
   try { u = new URL(rawUrl); } catch { bad('invalid URL'); }
@@ -321,6 +434,7 @@ async function fetchSubscription(rawUrl) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 15000);
   const tryUa = async (ua) => {
+    if (isIpv4Literal(u.hostname)) return await fetchViaSocket(u.toString(), ua);
     const r = await fetch(u.toString(), { headers: { 'user-agent': ua, 'accept': '*/*' }, redirect: 'follow', signal: ctl.signal });
     if (!r.ok) throw new Error('fetch failed');
     const len = Number(r.headers.get('content-length') || 0);
@@ -360,6 +474,26 @@ export default {
     const ip = req.headers.get('cf-connecting-ip') || 'x';
     const LANG = req.headers.get('x-lang') === 'zh' ? 'zh' : 'en';
     const json = (o, st = 200) => jsonL(LANG, o, st);
+    if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/s/')) {
+      const token = p.slice(3).replace(/[^A-Za-z0-9_-]/g, '');
+      if (!token || !env.SUBS) return new Response('not found', { status: 404 });
+      const data = await subLoad(env, token);
+      if (!data) return new Response('not found', { status: 404 });
+      const target = (url.searchParams.get('target') || '').toLowerCase();
+      const ua = (req.headers.get('user-agent') || '').toLowerCase();
+      let fmt = target;
+      if (!['clash', 'singbox', 'sing-box', 'b64', 'base64', 'links'].includes(fmt)) {
+        if (/clash|mihomo|stash|clashverge/.test(ua)) fmt = 'clash';
+        else if (/sing-box|sfa|sfi|sfm/.test(ua)) fmt = 'singbox';
+        else fmt = 'b64';
+      }
+      const hdr = { 'profile-update-interval': '24', 'cache-control': 'no-store' };
+      let body, ct;
+      if (fmt === 'clash') { body = data.clash || ''; ct = 'text/yaml; charset=utf-8'; }
+      else if (fmt === 'singbox' || fmt === 'sing-box') { body = data.singbox || ''; ct = 'application/json; charset=utf-8'; }
+      else { body = b64text(data.links || ''); ct = 'text/plain; charset=utf-8'; }
+      return new Response(req.method === 'HEAD' ? null : body, { headers: { 'content-type': ct, ...hdr } });
+    }
     if (req.method === 'GET' && p === '/') {
       const sitekey = String(env.TURNSTILE_SITEKEY || '').replace(/[^0-9A-Za-z_-]/g, '');
       const html = PAGE.replace('__TURNSTILE_SITEKEY__', sitekey);
@@ -400,6 +534,17 @@ export default {
         try {
           const res = /^https?:\/\/\S+$/i.test(input) ? await fetchSubscription(input) : convertInput(input);
           if (!res.count) return json({ error: 'no supported nodes', ignored: res.ignored || {} }, 400);
+          if (env.SUBS) {
+            const token = randToken(16);
+            await subStore(env, token, { clash: res.clash, singbox: res.singbox, links: res.links });
+            const origin = new URL(req.url).origin;
+            res.link = origin + '/s/' + token;
+            res.formatLinks = {
+              clash: origin + '/s/' + token + '?target=clash',
+              singbox: origin + '/s/' + token + '?target=singbox',
+              b64: origin + '/s/' + token + '?target=b64',
+            };
+          }
           return json(res);
         } catch (e) {
           if (e instanceof UserError) throw e;
