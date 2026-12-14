@@ -224,8 +224,8 @@ const HY2=[
  {k:'uname',t:'text',show:v=>v.user==='y'},
  {k:'upass',t:'password',show:v=>v.user==='y'},
  {k:'proto',t:'select',opts:[['1','go_proto_1'],['2','go_proto_2']],def:'1'},
- {k:'port',t:'number',def:'443'},
- {k:'portend',t:'number',def:'19999',show:v=>v.proto!=='2'},
+ {k:'port',t:'number',def:'20001'},
+ {k:'portend',t:'number',def:'35000',show:v=>v.proto!=='2'},
  {k:'reality',t:'text',def:'www.microsoft.com',show:v=>v.proto==='2'},
  {k:'nodepw',t:'text',show:v=>v.proto!=='2'},
  {k:'obfs',t:'text',show:v=>v.proto!=='2'},
@@ -253,7 +253,7 @@ function renderHy2(){const box=$('hy2form');box.innerHTML='';
   if(f.t==='select'){el=document.createElement('select');f.opts.forEach(([v,key])=>{const o=document.createElement('option');o.value=v;o.textContent=L(key);if((HY2V[f.k]||f.def)===v)o.selected=true;el.appendChild(o)});}
   else if(f.t==='textarea'){el=document.createElement('textarea');el.value=HY2V[f.k]||'';}
   else{el=document.createElement('input');el.type=f.t==='password'?'password':f.t==='number'?'number':'text';el.value=HY2V[f.k]||'';}
-  const on=()=>{HY2V[f.k]=el.value;if(f.t==='select'){HY2V[f.k]=el.value;renderHy2()}};
+  const on=()=>{HY2V[f.k]=el.value;if(f.k==='proto'){if(el.value==='2'&&HY2V.port==='20001')HY2V.port='443';else if(el.value!=='2'&&HY2V.port==='443')HY2V.port='20001'}if(f.t==='select'){HY2V[f.k]=el.value;renderHy2()}};
   if(f.t==='select')el.onchange=on;else el.oninput=on;
   d.appendChild(el);
   if(f.desc){const h=document.createElement('div');h.className='fdesc';h.textContent=L('sub_desc_'+((HY2V[f.k]==='n')?'n':'y'));d.appendChild(h)}
@@ -267,9 +267,9 @@ function composeHy2(){const v=HY2V,a=[];const y=v.user==='y';
  a.push(y?'y':'');
  if(y){a.push(v.uname||'');a.push(v.upass||'')}
  a.push(v.proto==='2'?'2':'');
- a.push(v.port||'443');
+ a.push(v.port||(v.proto==='2'?'443':'20001'));
  if(v.proto==='2'){a.push(v.reality||'')}
- else{a.push(v.portend||'19999');a.push(v.nodepw||'');a.push(v.obfs||'')}
+ else{a.push(v.portend||'35000');a.push(v.nodepw||'');a.push(v.obfs||'')}
  a.push(v.name||'');
  if(v.proto==='2'){a.push(v.host||'')}
  else{a.push(v.connect==='2'?'2':'');
