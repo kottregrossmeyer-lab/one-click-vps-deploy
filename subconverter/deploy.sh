@@ -53,6 +53,31 @@ detect_pm
 # 进度输出走 stderr (无缓冲, 不会因 SSH 管道卡住不显示)
 log_progress() { echo "$*" >&2; }
 
+# ── 端口占用诊断(2026-12-14): 端口被占时给清楚的一句话 + 谁占的 + 怎么解 ──
+port_listen_line() {   # 输出 tcp 监听该端口的那行(无则返回 1)
+  local p="$1" line=""
+  line=$(ss -tlnp 2>/dev/null | grep -E "[:.]${p}[[:space:]]" | head -1 || true)
+  [ -n "$line" ] && { printf '%s' "$line"; return 0; }
+  return 1
+}
+port_owner_desc() {
+  local p="$1" line="" name="" pid=""
+  line=$(port_listen_line "$p" || true)
+  if [ -n "$line" ]; then
+    name=$(printf '%s' "$line" | sed -n 's/.*users:(("\([^"]*\)".*/\1/p')
+    pid=$(printf '%s' "$line" | sed -n 's/.*pid=\([0-9]*\).*/\1/p')
+    if [ -n "$name" ] && [ -n "$pid" ]; then printf '%s(pid=%s)' "$name" "$pid"; return 0; fi
+    if [ -n "$name" ]; then printf '%s' "$name"; return 0; fi
+  fi
+  printf '占用进程未知(用 root 跑 ss -tlnp | grep ":%s")' "$p"
+}
+port_conflict_msg() {
+  local p="$1" owner
+  owner=$(port_owner_desc "$p")
+  echo -e "${RED}[X] 端口 ${p}/tcp 已被占用: ${owner}${NC}" >&2
+  echo -e "    请先停掉占用 ${p} 的服务或换一个端口, 再重跑本脚本。查占用: ss -tlnp | grep ':${p} '" >&2
+}
+
 # Debian 11 这类已过期系统，阿里云安全源的 deb 会 404。安装失败时整份换成归档源再试一次。
 use_debian_archive() {
   [ "$PM" = "apt" ] || return 1
@@ -476,7 +501,12 @@ while true; do
       continue
     fi
   fi
-  if ss -tlnp 2>/dev/null | grep -q ":${WEB_PORT} " || netstat -tlnp 2>/dev/null | grep -q ":${WEB_PORT} "; then
+  if port_listen_line "$WEB_PORT" >/dev/null || netstat -tlnp 2>/dev/null | grep -q ":${WEB_PORT} "; then
+    port_conflict_msg "$WEB_PORT"
+    if [ ! -t 0 ]; then
+      echo "    (非交互/面板运行: 无法重新询问 —— 请在面板把「HTTPS 端口」改为空闲端口后重试)" >&2
+      exit 1
+    fi
     echo "   [!] 端口 $WEB_PORT 已被占用(可能是网站), 请换一个"
   else
     break
@@ -497,13 +527,40 @@ while true; do
       continue
     fi
   fi
-  if ss -tlnp 2>/dev/null | grep -q ":${HTTP_PORT} " || netstat -tlnp 2>/dev/null | grep -q ":${HTTP_PORT} "; then
+  if port_listen_line "$HTTP_PORT" >/dev/null || netstat -tlnp 2>/dev/null | grep -q ":${HTTP_PORT} "; then
+    port_conflict_msg "$HTTP_PORT"
+    if [ ! -t 0 ]; then
+      echo "    (非交互/面板运行: 无法重新询问 —— 请在面板把「HTTP 端口」改为空闲端口后重试)" >&2
+      exit 1
+    fi
     echo -e "   ${YELLOW}[!]${NC} 端口 $HTTP_PORT 已被占用, 请换一个"
   else
     break
   fi
 done
 echo -e "   ${GREEN}HTTPS: $WEB_PORT${NC}  |  ${GREEN}HTTP: $HTTP_PORT${NC}"
+
+# ---------- 3.5 80 端口预检(2026-12-14): 被占时提前说清楚 + 能绕就绕, 不让 nginx 装完启动失败一脸懵 ----------
+SKIP_80=0
+if port_listen_line 80 >/dev/null && ! systemctl is-active --quiet nginx 2>/dev/null; then
+  OWNER80=$(port_owner_desc 80)
+  if [ "$MODE" = "1" ]; then
+    echo -e "${RED}[X] 80/tcp 已被占用: ${OWNER80}${NC}" >&2
+    echo "    方式1(域名+HTTP-01) 需要独占 80 做证书验证, 没法继续。" >&2
+    echo "    解决办法: ①先停掉占用 80 的服务(ss -tlnp | grep ':80 ' 看是谁)再重跑;" >&2
+    echo "             ②或改选 2(公网IP, 80 被占会自动改用自签证书) / 3(域名+DNS-01, 不依赖 80)" >&2
+    exit 1
+  elif [ "$MODE" = "2" ]; then
+    SKIP_80=1
+    echo -e "${YELLOW}[!] 80/tcp 已被占用: ${OWNER80}${NC}"
+    echo "    -> 自动跳过 80 和 LE 真证书, 改用自签证书 + 只监听 $HTTP_PORT/$WEB_PORT (照样能用, 客户端走 HTTP 订阅地址)"
+    echo "    (想要 LE 真证书: 先停掉占用 80 的服务后重跑本脚本)"
+  else
+    SKIP_80=1
+    echo -e "${YELLOW}[!] 80/tcp 已被占用: ${OWNER80}${NC}"
+    echo "    -> 方式3 用 DNS 验证, 不依赖 80; 本次不监听 80"
+  fi
+fi
 
 # ---------- 4. 随机 base64 路径 ----------
 B64PATH="$(head -c 18 /dev/urandom | base64 | tr -d '=\n' | tr '/+' '_-')"
@@ -576,6 +633,10 @@ ensure_nginx_dirs() {
 ensure_nginx_dirs
 
 # 启动 nginx
+if [ "$SKIP_80" = "1" ]; then
+  # 80 被别的程序占着: 停用 nginx 包自带的 default 站(它监听 80), 免得抢端口起不来
+  rm -f /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf 2>/dev/null || true
+fi
 log_progress "  -> 启动 nginx..."
 systemctl enable --now nginx >/dev/null 2>&1 || true
 sleep 1
@@ -587,10 +648,20 @@ if ! systemctl is-active nginx >/dev/null 2>&1; then
   sleep 1
 fi
 if ! systemctl is-active nginx >/dev/null 2>&1; then
+  NGX_ERR=$(journalctl -u nginx -n 15 --no-pager 2>&1 || true)
   echo "[X] nginx 启动失败, 日志如下:" >&2
-  journalctl -u nginx -n 15 --no-pager >&2 2>&1 || true
-  echo "    提示: 若日志里是 open() \"/var/log/nginx/...\" failed, 说明该镜像缺目录(本脚本已自动补建);" >&2
-  echo "          仍失败请把上面几行日志发给作者。" >&2
+  printf '%s\n' "$NGX_ERR" >&2
+  if printf '%s' "$NGX_ERR" | grep -q "Address already in use"; then
+    BADPORT=$(printf '%s' "$NGX_ERR" | grep -E 'Address already in use' | grep -oE 'bind\(\) to [^ ]+:([0-9]+)' | grep -oE '[0-9]+$' | head -1 || true)
+    echo "" >&2
+    echo -e "${RED}[X] 原因: 端口 ${BADPORT:-?}/tcp 已被别的程序占用, nginx 起不来。${NC}" >&2
+    if [ -n "${BADPORT:-}" ]; then echo "    占用者: $(port_owner_desc "$BADPORT")" >&2; fi
+    echo "    解决: ①停掉占用端口 ${BADPORT:-?} 的服务(ss -tlnp | grep ':${BADPORT:-?} ')后重跑;" >&2
+    echo "          ②如果 80 被占用, 改选 [2] 公网IP 会自动改用自签证书避开 80。" >&2
+  else
+    echo "    提示: 若日志里是 open() \"/var/log/nginx/...\" failed, 说明该镜像缺目录(本脚本已自动补建);" >&2
+    echo "          仍失败请把上面几行日志发给作者。" >&2
+  fi
   echo "[X] 部署中止 (nginx 未运行, 订阅无法工作)" >&2
   exit 1
 fi
@@ -654,7 +725,9 @@ CERT=""; CERTKEY=""
 REAL_OK=0
 case "$MODE" in
   2)
-    if ensure_acme; then
+    if [ "$SKIP_80" = "1" ]; then
+      log_progress "   [注意] 80 被占用, 跳过 LE 真证书, 改用自签证书"
+    elif ensure_acme; then
       log_progress "   (为公网 IP $PUBIP 申请证书，80 端口要能从公网访问)"
       # ⚠️ 用 **webroot** 验证, 不要再用 standalone + 停/起 nginx(2026-11-29 修, 事故教训):
       #    standalone 必须独占 80 → 只能先 `systemctl stop nginx`; 而 acme.sh 的续签 cron
@@ -801,14 +874,18 @@ EOF
   1|3)
     tee /etc/nginx/conf.d/subscription.conf >/dev/null <<EOF
 limit_req_zone \$binary_remote_addr zone=subconv:10m rate=20r/m;
-
+EOF
+    if [ "$SKIP_80" != "1" ]; then
+      cat >> /etc/nginx/conf.d/subscription.conf <<EOF
 server {
     listen 80;
     server_name $DOMAIN;
     location /.well-known/acme-challenge/ { root /var/www/html; }
     location / { return 404; }
 }
-
+EOF
+    fi
+    cat >> /etc/nginx/conf.d/subscription.conf <<EOF
 server {
     listen $WEB_PORT ssl;
     server_name $DOMAIN;
@@ -839,8 +916,16 @@ ensure_nginx_dirs   # 写配置后重启前再兜一次(同"缺目录"问题, �
 nginx -t && systemctl restart nginx 2>/dev/null || true
 sleep 1
 if ! systemctl is-active nginx >/dev/null 2>&1; then
+  NGX_ERR2=$(journalctl -u nginx -n 10 --no-pager 2>&1 || true)
   echo "[X] nginx 配置应用失败, 日志如下:" >&2
-  journalctl -u nginx -n 10 --no-pager >&2 2>&1 || true
+  printf '%s\n' "$NGX_ERR2" >&2
+  if printf '%s' "$NGX_ERR2" | grep -q "Address already in use"; then
+    BADPORT2=$(printf '%s' "$NGX_ERR2" | grep -E 'Address already in use' | grep -oE 'bind\(\) to [^ ]+:([0-9]+)' | grep -oE '[0-9]+$' | head -1 || true)
+    echo "" >&2
+    echo -e "${RED}[X] 原因: 端口 ${BADPORT2:-?}/tcp 已被别的程序占用, nginx 起不来。${NC}" >&2
+    if [ -n "${BADPORT2:-}" ]; then echo "    占用者: $(port_owner_desc "$BADPORT2")" >&2; fi
+    echo "    解决: 停掉占用端口 ${BADPORT2:-?} 的服务(ss -tlnp | grep ':${BADPORT2:-?} ')或换端口后重跑本脚本。" >&2
+  fi
   exit 1
 fi
 
