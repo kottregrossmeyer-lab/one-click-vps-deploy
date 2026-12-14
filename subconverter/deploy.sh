@@ -957,25 +957,8 @@ else
   echo -e "    ${MAGENTA}${BOLD}$BASE_URL/$B64PATH${NC}"
 fi
 
-# ---------- 12.5 规则集模式链接(旁路) ----------
-# 用 ?mode=rules 走同一个随机路径, 不新增 nginx location(老配置一行不动)。
-# 只有本机真实探测返回 200 才打印; 不支持/生成失败就静默跳过 —— 绝不影响上面两条老链接, 也绝不让脚本失败。
-RULES_CODE=$(curl -sk --max-time 6 -o /dev/null -w "%{http_code}" -A "sing-box/1.9" \
-  "https://127.0.0.1:$WEB_PORT/$B64PATH?mode=rules" 2>/dev/null || true)
-if [ "$RULES_CODE" = "200" ]; then
-  echo ""
-  echo -e "  ${GREEN}🧩 规则集模式订阅${NC} ${YELLOW}(零硬编码: 域名走自托管规则集, 自动更新)${NC}:"
-  if [ "$MODE" = "2" ]; then
-    echo -e "    HTTP : ${MAGENTA}${BOLD}$BASE_URL_HTTP/$B64PATH?mode=rules${NC}"
-    echo -e "    HTTPS: ${MAGENTA}${BOLD}$BASE_URL/$B64PATH?mode=rules${NC}"
-  else
-    echo -e "    ${MAGENTA}${BOLD}$BASE_URL/$B64PATH?mode=rules${NC}"
-  fi
-  echo -e "    ${YELLOW}(与上面同节点, 只是分流规则换成规则集版; 想换回硬编码版就用上面的链接)${NC}"
-fi
-
 # ---------- 12.6 小火箭规则配置链接(旁路) ----------
-# 同样只在真实探测 200 时打印; 失败静默跳过。conf 与模式无关(两种链接都能配), 所以只打一条。
+# 同样只在真实探测 200 时打印; 失败静默跳过。
 if [ "$MODE" = "2" ]; then SR_BASE="$BASE_URL_HTTP"; else SR_BASE="$BASE_URL"; fi
 SR_NAME="Shadowrocket"   # 小火箭里显示的规则名(取 URL 最后一段, 需以 .conf 结尾才走 conf 路由)
 SR_CODE=$(curl -sk --max-time 6 -o /dev/null -w "%{http_code}" \
