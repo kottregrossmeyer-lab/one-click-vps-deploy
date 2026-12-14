@@ -229,8 +229,8 @@ detect_country_name() {
 if [[ "$PROTO" == "2" ]]; then
     input_port "VLESS 监听端口" 443 LISTEN_PORT ""
 else
-    input_port "Hysteria2 监听端口" 443 LISTEN_PORT ""
-    input_port "端口跳跃结束端口" 19999 PORT_END "$LISTEN_PORT"
+    input_port "Hysteria2 监听端口" 20001 LISTEN_PORT ""
+    input_port "端口跳跃结束端口" 35000 PORT_END "$LISTEN_PORT"
 fi
 
 if [[ "$PROTO" == "2" ]]; then
