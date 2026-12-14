@@ -163,6 +163,21 @@ port_in_use() {
         return 1   # 无法检测, 放行
     fi
 }
+port_in_use_desc() {
+    local port="$1" line="" name="" pid=""
+    if command -v ss >/dev/null 2>&1; then
+        line=$(ss -tulnp 2>/dev/null | grep -E "[:.]${port}( |$)" | head -1 || true)
+    elif command -v netstat >/dev/null 2>&1; then
+        line=$(netstat -tulnp 2>/dev/null | grep -E "[:.]${port}( |$)" | head -1 || true)
+    fi
+    if [ -n "$line" ]; then
+        name=$(printf '%s' "$line" | sed -n 's/.*users:(("\([^"]*\)".*/\1/p')
+        pid=$(printf '%s' "$line" | sed -n 's/.*pid=\([0-9]*\).*/\1/p')
+        if [ -n "$name" ] && [ -n "$pid" ]; then printf '%s(pid=%s)' "$name" "$pid"; return 0; fi
+        if [ -n "$name" ]; then printf '%s' "$name"; return 0; fi
+    fi
+    printf '占用进程未知(用 root 跑 ss -tulnp | grep ":%s")' "$port"
+}
 input_port() {
     local prompt="$1" default="$2"
     local -n out="$3"
@@ -172,19 +187,29 @@ input_port() {
         read -p "$prompt (${YELLOW}回车=$default${NC}): " val
         val=${val:-$default}
         if [[ ! "$val" =~ ^[0-9]+$ ]]; then
-            echo "  [X] 端口必须是数字, 重新输入" >&2
+            echo "  [X] 端口必须是数字, 收到的是: '$val'" >&2
+            if [[ ! -t 0 ]]; then echo "  [X] 非交互运行(面板/管道)无法重新询问, 请检查面板填的端口" >&2; exit 1; fi
+            echo "  重新输入" >&2
             continue
         fi
         if (( val < 1 || val > 65535 )); then
-            echo "  [X] 端口必须在 1-65535 之间, 重新输入" >&2
+            echo "  [X] 端口必须在 1-65535 之间, 收到: $val" >&2
+            if [[ ! -t 0 ]]; then echo "  [X] 非交互运行(面板/管道)无法重新询问, 请检查面板填的端口" >&2; exit 1; fi
             continue
         fi
         if (( val < min )); then
-            echo "  [X] 端口不能小于 $min, 重新输入" >&2
+            echo "  [X] 端口不能小于 $min, 收到: $val" >&2
+            if [[ ! -t 0 ]]; then echo "  [X] 非交互运行(面板/管道)无法重新询问, 请检查面板填的端口" >&2; exit 1; fi
             continue
         fi
         if port_in_use "$val"; then
-            echo "  [X] 端口 $val 已被占用, 换一个" >&2
+            echo "  [X] 端口 $val 已被占用: $(port_in_use_desc "$val")" >&2
+            if [[ ! -t 0 ]]; then
+                echo "  [X] 非交互运行(面板/管道)无法重新询问 —— 请在面板把端口换成空闲端口后重试" >&2
+                echo "  (查占用: ss -tulnp | grep ':${val} '; 停掉占用服务或换端口)" >&2
+                exit 1
+            fi
+            echo "  请换一个端口 (查占用: ss -tulnp | grep ':${val} '; 停掉占用服务或换端口)" >&2
             continue
         fi
         out=$val
@@ -662,6 +687,14 @@ echo -e "${CYAN}===== 7. 配置证书 =====${NC}"
 if [[ "$CERT_MODE" == "none" ]]; then
 echo -e "${GREEN}>> VLESS Reality 免证书${NC}"
 elif [[ "$CERT_MODE" == "le" ]]; then
+    if port_in_use 80; then
+        echo -e "${RED}!! 80 端口已被占用: $(port_in_use_desc 80)${NC}"
+        echo -e "${RED}!! 申请 LE 证书(HTTP-01)需要独占 80, 本次直接用自签证书(链接自动带 insecure=1, 照常能用);${NC}"
+        echo -e "${RED}!! 想要真证书: 先停掉占用 80 的服务(ss -tulnp | grep ':80 ')后重跑本脚本${NC}"
+        CERT_MODE="self"
+        CERT_PATH="/etc/sing-box/self.crt"
+        KEY_PATH="/etc/sing-box/self.key"
+    else
 echo -e "${GREEN}>> 正在申请 Let's Encrypt 证书 ($NODE_HOST) ...${NC}"
     le_ok=0
     if issue_le; then
@@ -682,6 +715,7 @@ echo -e "${GREEN}>> LE 证书已颁发: $NODE_HOST${NC}"
         CERT_MODE="self"
         CERT_PATH="/etc/sing-box/self.crt"
         KEY_PATH="/etc/sing-box/self.key"
+    fi
     fi
 fi
 if [[ "$CERT_MODE" == "self" ]]; then
