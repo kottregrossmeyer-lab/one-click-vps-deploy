@@ -1157,8 +1157,8 @@ def build_clash(nodes, v6_on=False, dns_split=False):
         ]
     dns_lines += [
         '  default-nameserver:',
-        f'    - {DNS["bootstrap"]}',
         '    - 223.5.5.5',
+        f'    - {DNS["bootstrap"]}',
     ]
     if dns_split:
         dns_lines += [
