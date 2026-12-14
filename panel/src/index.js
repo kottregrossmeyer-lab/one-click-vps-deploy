@@ -4,6 +4,7 @@
 // is returned as an AES-GCM "ticket" (key = Worker secret TICKET_KEY, expires in 6h).
 import { connect } from 'edgeport/ssh';
 import PAGE from './page.html';
+import { convertInput } from './convert.js';
 
 // Where the three scripts are downloaded from. Anyone deploying their own copy can point
 // these at their own mirror with SETUP_URL / NEXUS_URL / HY2_URL, or move the whole set with
@@ -56,6 +57,13 @@ const ZH = {
   'not found': '接口不存在',
   'human check failed': '人机验证没通过，请再点一次',
   'internal error': '内部错误',
+  'empty input': '请先填入订阅链接或节点链接',
+  'input too large': '输入内容太长（最多 20 万字符）',
+  'invalid URL': '订阅链接无效',
+  'fetch timeout': '拉取订阅超时（15 秒）',
+  'fetch failed': '拉取订阅失败（可能被机场拦截/链接过期）—— 可以直接把订阅内容贴进来',
+  'response too large': '订阅内容太大（超过 2MB）',
+  'no supported nodes': '没找到支持的节点（目前只支持 VLESS / Hysteria2）',
 };
 function tr(m, lang) {
   if (lang !== 'zh') return m;
@@ -290,6 +298,62 @@ async function humanOk(env, token) {
 }
 
 
+// ---------- serverless subscription convert (2026-12-14) ----------
+const MAX_CONVERT_INPUT = 200000, MAX_SUB_BYTES = 2 * 1024 * 1024;
+function privateHostname(h) {
+  h = String(h || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || /\.(localhost|local|internal|lan|home\.arpa)$/.test(h)) return true;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) {
+    const p = h.split('.').map(Number);
+    if (p[0] === 0 || p[0] === 10 || p[0] === 127 || p[0] >= 224 || (p[0] === 169 && p[1] === 254) ||
+        (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168) || (p[0] === 100 && p[1] >= 64 && p[1] <= 127)) return true;
+  }
+  if (h.includes(':')) {
+    if (h === '::1' || /^fe[89ab]/i.test(h) || /^f[cd]/i.test(h) || /^::ffff:/i.test(h)) return true;
+  }
+  return false;
+}
+async function fetchSubscription(rawUrl) {
+  let u;
+  try { u = new URL(rawUrl); } catch { bad('invalid URL'); }
+  if (!/^https?:$/.test(u.protocol)) bad('invalid URL');
+  if (privateHostname(u.hostname)) bad('private/reserved address not allowed');
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 15000);
+  const tryUa = async (ua) => {
+    const r = await fetch(u.toString(), { headers: { 'user-agent': ua, 'accept': '*/*' }, redirect: 'follow', signal: ctl.signal });
+    if (!r.ok) throw new Error('fetch failed');
+    const len = Number(r.headers.get('content-length') || 0);
+    if (len && len > MAX_SUB_BYTES) bad('response too large');
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength > MAX_SUB_BYTES) bad('response too large');
+    return new TextDecoder('utf-8', { fatal: false }).decode(buf);
+  };
+  try {
+    let firstText = null, firstErr = null, last = null;
+    try { firstText = await tryUa('v2rayN/6.0'); } catch (e) { firstErr = e; }
+    if (firstText !== null) {
+      try { last = convertInput(firstText); } catch (e) { last = { count: 0 }; }
+      if (last && last.count) return last;
+    }
+    // 有些机场只认 Clash UA（返回 Clash YAML）→ 换 UA 再拉一次
+    try {
+      const secondText = await tryUa('clash.meta');
+      let second = null;
+      try { second = convertInput(secondText); } catch (e) { second = { count: 0 }; }
+      if (second && second.count) return second;
+      if (last && last.count) return last;
+      if (second) last = second;
+    } catch (e) { if (!firstErr) firstErr = e; }
+    if (last) return last;
+    throw firstErr || new Error('fetch failed');
+  } catch (e) {
+    if (e instanceof UserError) throw e;
+    if (e && e.name === 'AbortError') bad('fetch timeout');
+    bad('fetch failed');
+  } finally { clearTimeout(timer); }
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
@@ -326,6 +390,21 @@ export default {
         const exp = Date.now() + 30 * 60 * 1000;
         const val = await humanSign(env, exp);
         return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'set-cookie': `dp_pass=${val}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=1800` } });
+      }
+      if (p === '/api/convert') {
+        if (!owner && await limited(env, 'RL_AUTH', 'conv:' + ip)) return json({ error: 'rate limited' }, 429);
+        if (!owner && env.TURNSTILE_SECRET && !(await humanOk(env, cookieVal(req, 'dp_pass'))) && !(await turnstileOk(env, body.turnstile, ip))) return json({ error: 'human check failed' }, 403);
+        const input = typeof body.input === 'string' ? body.input.trim() : '';
+        if (!input) return json({ error: 'empty input' }, 400);
+        if (input.length > MAX_CONVERT_INPUT) return json({ error: 'input too large' }, 400);
+        try {
+          const res = /^https?:\/\/\S+$/i.test(input) ? await fetchSubscription(input) : convertInput(input);
+          if (!res.count) return json({ error: 'no supported nodes', ignored: res.ignored || {} }, 400);
+          return json(res);
+        } catch (e) {
+          if (e instanceof UserError) throw e;
+          return json({ error: String((e && e.message) || 'convert failed') }, 400);
+        }
       }
       if (p === '/api/start') {
         if (!owner && await limited(env, 'RL_AUTH', 'auth:' + ip)) return json({ error: 'rate limited' }, 429);
