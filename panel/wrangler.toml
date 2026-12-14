@@ -69,3 +69,5 @@ new_sqlite_classes = ["Quota"]
 # [[r2_buckets]]
 # binding = "SUBS"
 # bucket_name = "<your bucket>"
+# Public base URL for generated subscription links (defaults to the request origin):
+# SUB_BASE = "https://sub.example.com"

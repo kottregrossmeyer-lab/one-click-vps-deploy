@@ -71,6 +71,7 @@ function tr(m, lang) {
   if (ZH[m]) return ZH[m];
   let r;
   if ((r = /^SSH connect\/login failed: (.*)$/s.exec(m))) return 'SSH 连接/登录失败：' + r[1].replace('authentication failed', '认证失败（账号或密码/私钥错误）');
+  if ((r = /^fetch failed: (.*)$/s.exec(m))) return '拉取订阅失败：' + r[1] + ' —— 可以直接把订阅内容贴进来';
   if ((r = /^launch failed on remote \(exit (.*)\)$/.exec(m))) return '在目标机器上启动任务失败（退出码 ' + r[1] + '）';
   return m;
 }
@@ -358,13 +359,7 @@ async function fetchViaSocket(rawUrl, ua) {
   let cur;
   try { cur = new URL(rawUrl); } catch { bad('invalid URL'); }
   for (let hop = 0; hop < 4; hop++) {
-    if (!isIpv4Literal(cur.hostname)) {
-      const r = await fetch(cur.toString(), { headers: { 'user-agent': ua, 'accept': '*/*' }, redirect: 'follow' });
-      if (!r.ok) throw new Error('fetch failed');
-      const buf = await r.arrayBuffer();
-      if (buf.byteLength > MAX_SUB_BYTES) bad('response too large');
-      return new TextDecoder('utf-8', { fatal: false }).decode(buf);
-    }
+    if (!/^https?:$/.test(cur.protocol)) throw new Error('fetch failed');
     const port = Number(cur.port || (cur.protocol === 'https:' ? 443 : 80));
     let socket;
     try {
@@ -426,7 +421,22 @@ async function fetchViaSocket(rawUrl, ua) {
   }
   throw new Error('fetch failed');
 }
-async function fetchSubscription(rawUrl) {
+async function logConvertFail(env, host, detail) {
+  if (!env.SUBS) return;
+  try {
+    await env.SUBS.put('fail/' + Date.now() + '-' + randToken(4) + '.json',
+      JSON.stringify({ t: new Date().toISOString(), host, detail }));
+  } catch { /* best effort */ }
+}
+function errDetail(e) {
+  if (!e) return 'network error';
+  if (e.status) return 'HTTP ' + e.status;
+  if (e.name === 'AbortError') return 'timeout';
+  let m = String(e.message || 'network error').replace(/https?:\/\/\S+/gi, '[url]').replace(/\s+/g, ' ').trim();
+  if (/timeout/i.test(m)) return 'timeout';
+  return m.slice(0, 160) || 'network error';
+}
+async function fetchSubscription(rawUrl, env) {
   let u;
   try { u = new URL(rawUrl); } catch { bad('invalid URL'); }
   if (!/^https?:$/.test(u.protocol)) bad('invalid URL');
@@ -435,13 +445,20 @@ async function fetchSubscription(rawUrl) {
   const timer = setTimeout(() => ctl.abort(), 15000);
   const tryUa = async (ua) => {
     if (isIpv4Literal(u.hostname)) return await fetchViaSocket(u.toString(), ua);
-    const r = await fetch(u.toString(), { headers: { 'user-agent': ua, 'accept': '*/*' }, redirect: 'follow', signal: ctl.signal });
-    if (!r.ok) throw new Error('fetch failed');
-    const len = Number(r.headers.get('content-length') || 0);
-    if (len && len > MAX_SUB_BYTES) bad('response too large');
-    const buf = await r.arrayBuffer();
-    if (buf.byteLength > MAX_SUB_BYTES) bad('response too large');
-    return new TextDecoder('utf-8', { fatal: false }).decode(buf);
+    try {
+      const r = await fetch(u.toString(), { headers: { 'user-agent': ua, 'accept': '*/*' }, redirect: 'follow', signal: ctl.signal });
+      if (!r.ok) { const err = new Error('HTTP ' + r.status); err.status = r.status; throw err; }
+      const len = Number(r.headers.get('content-length') || 0);
+      if (len && len > MAX_SUB_BYTES) bad('response too large');
+      const buf = await r.arrayBuffer();
+      if (buf.byteLength > MAX_SUB_BYTES) bad('response too large');
+      return new TextDecoder('utf-8', { fatal: false }).decode(buf);
+    } catch (e) {
+      if (e instanceof UserError) throw e;
+      if (e && e.name === 'AbortError') throw e;
+      // CF fetch 失败/受限（同 zone Worker、证书、端口等）→ 用 cloudflare:sockets 自己发 HTTP 兜底
+      return await fetchViaSocket(u.toString(), ua);
+    }
   };
   try {
     let firstText = null, firstErr = null, last = null;
@@ -463,8 +480,10 @@ async function fetchSubscription(rawUrl) {
     throw firstErr || new Error('fetch failed');
   } catch (e) {
     if (e instanceof UserError) throw e;
-    if (e && e.name === 'AbortError') bad('fetch timeout');
-    bad('fetch failed');
+    const detail = e && e.name === 'AbortError' ? 'timeout' : errDetail(e);
+    await logConvertFail(env, u.hostname, detail);
+    if (detail === 'timeout') bad('fetch timeout');
+    bad('fetch failed: ' + detail);
   } finally { clearTimeout(timer); }
 }
 
@@ -532,12 +551,12 @@ export default {
         if (!input) return json({ error: 'empty input' }, 400);
         if (input.length > MAX_CONVERT_INPUT) return json({ error: 'input too large' }, 400);
         try {
-          const res = /^https?:\/\/\S+$/i.test(input) ? await fetchSubscription(input) : convertInput(input);
+          const res = /^https?:\/\/\S+$/i.test(input) ? await fetchSubscription(input, env) : convertInput(input);
           if (!res.count) return json({ error: 'no supported nodes', ignored: res.ignored || {} }, 400);
           if (env.SUBS) {
             const token = randToken(16);
             await subStore(env, token, { clash: res.clash, singbox: res.singbox, links: res.links });
-            const origin = new URL(req.url).origin;
+            const origin = String(env.SUB_BASE || '').replace(/\/+$/, '') || new URL(req.url).origin;
             res.link = origin + '/s/' + token;
             res.formatLinks = {
               clash: origin + '/s/' + token + '?target=clash',
