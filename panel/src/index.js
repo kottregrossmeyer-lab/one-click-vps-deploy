@@ -493,8 +493,9 @@ export default {
     const ip = req.headers.get('cf-connecting-ip') || 'x';
     const LANG = req.headers.get('x-lang') === 'zh' ? 'zh' : 'en';
     const json = (o, st = 200) => jsonL(LANG, o, st);
-    if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/s/')) {
-      const token = p.slice(3).replace(/[^A-Za-z0-9_-]/g, '');
+    if ((req.method === 'GET' || req.method === 'HEAD') && (p.startsWith('/v1/sub/compatible/') || p.startsWith('/s/'))) {
+      const rest = p.startsWith('/v1/sub/compatible/') ? p.slice('/v1/sub/compatible/'.length) : p.slice(3);
+      const token = rest.split('/')[0].replace(/[^A-Za-z0-9_-]/g, '');
       if (!token || !env.SUBS) return new Response('not found', { status: 404 });
       const data = await subLoad(env, token);
       if (!data) return new Response('not found', { status: 404 });
@@ -557,11 +558,12 @@ export default {
             const token = randToken(16);
             await subStore(env, token, { clash: res.clash, singbox: res.singbox, links: res.links });
             const origin = String(env.SUB_BASE || '').replace(/\/+$/, '') || new URL(req.url).origin;
-            res.link = origin + '/s/' + token;
+            const subPath = '/v1/sub/compatible/' + token;
+            res.link = origin + subPath;
             res.formatLinks = {
-              clash: origin + '/s/' + token + '?target=clash',
-              singbox: origin + '/s/' + token + '?target=singbox',
-              b64: origin + '/s/' + token + '?target=b64',
+              clash: origin + subPath + '?target=clash',
+              singbox: origin + subPath + '?target=singbox',
+              b64: origin + subPath + '?target=b64',
             };
           }
           return json(res);
