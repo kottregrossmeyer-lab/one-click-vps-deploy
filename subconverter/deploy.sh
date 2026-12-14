@@ -720,6 +720,29 @@ save_issued() {
     --reloadcmd "systemctl reload nginx 2>/dev/null || systemctl start nginx 2>/dev/null || true"
 }
 
+# 找 nginx 在 80 端口实际伺服的可写 root(2026-12-15 修):
+#   原来写死 /var/www/html —— Debian 默认站 root 是 /var/www/html, 但 RHEL/Rocky/Alma 默认站
+#   root 是 /usr/share/nginx/html! 写 /var/www/html → acme webroot 验证必然 404 → 脚本退回
+#   standalone → acme.sh conf 变成 Le_Webroot='no' → 之后 cron 续签用 standalone 撞 nginx 的 80
+#   永久失败(192.220.52.8 的证书 12-13 过期就是这么来的)。
+detect_acme_webroot() {
+  local candidate probe
+  systemctl is-active --quiet nginx || systemctl start nginx >/dev/null 2>&1 || true
+  sleep 1
+  for candidate in $(nginx -T 2>/dev/null | awk '/^[[:space:]]*root[[:space:]]/{print $2}' | tr -d ';' | sort -u); do
+    [ -d "$candidate" ] || continue
+    mkdir -p "$candidate/.well-known/acme-challenge" 2>/dev/null || continue
+    probe=".acme-probe-$$"
+    echo ok > "$candidate/.well-known/acme-challenge/$probe" 2>/dev/null || continue
+    if curl -s -m 4 "http://127.0.0.1/.well-known/acme-challenge/$probe" 2>/dev/null | grep -q '^ok$'; then
+      rm -f "$candidate/.well-known/acme-challenge/$probe"
+      printf '%s' "$candidate"; return 0
+    fi
+    rm -f "$candidate/.well-known/acme-challenge/$probe"
+  done
+  return 1
+}
+
 echo -e "${CYAN}[6]${NC} 准备证书..."
 CERT=""; CERTKEY=""
 REAL_OK=0
@@ -735,31 +758,28 @@ case "$MODE" in
       #    → nginx 被停在那里再也没起来, 订阅 51200 直接 connection refused(实测 192.220.52.8,
       #    Nov 28 04:51 停的, 一直到 Nov 29 15:41 用户报障才发现)。
       #    webroot 让 nginx 一直活着: 只要 80 上的默认站能对外提供 /.well-known/acme-challenge/ 就行。
-      mkdir -p /var/www/html
       systemctl start nginx >/dev/null 2>&1 || true
-      rc=0
-      "$ACME" --issue --server letsencrypt --cert-profile shortlived --days 3 \
-        -d "$PUBIP" -w /var/www/html || rc=$?
-      if [ "$rc" != "0" ] && [ "$rc" != "2" ]; then
-        # webroot 失败(默认站被删/80 被占) → 退回 standalone, 但这次手动停、手动起, 不依赖 hook
-        log_progress "   (webroot 没成功, 退回 standalone 再试一次...)"
-        systemctl stop nginx >/dev/null 2>&1 || true
+      ACME_WEBROOT=$(detect_acme_webroot || true)
+      if [ -z "$ACME_WEBROOT" ]; then
+        log_progress "   [注意] 没找到 nginx 在 80 端口伺服的可写 root, 跳过 LE 证书, 改用自签证书"
+        log_progress "     (排查: nginx -T 看 80 端口的 root 路径; 80/证书问题解决后重跑本脚本)"
+      else
+        log_progress "   (webroot: $ACME_WEBROOT)"
         rc=0
         "$ACME" --issue --server letsencrypt --cert-profile shortlived --days 3 \
-          -d "$PUBIP" --standalone || rc=$?
-        systemctl start nginx >/dev/null 2>&1 || true
-      fi
-      systemctl is-active --quiet nginx || systemctl start nginx >/dev/null 2>&1 || true
-      if [ "$rc" = "0" ] || [ "$rc" = "2" ]; then
-        if save_issued "$PUBIP" /etc/nginx/ssl/ip.crt /etc/nginx/ssl/ip.key \
-           && openssl x509 -in /etc/nginx/ssl/ip.crt -noout -checkend 0 >/dev/null 2>&1; then
-          CERT=/etc/nginx/ssl/ip.crt
-          CERTKEY=/etc/nginx/ssl/ip.key
-          REAL_OK=1
+          -d "$PUBIP" -w "$ACME_WEBROOT" || rc=$?
+        systemctl is-active --quiet nginx || systemctl start nginx >/dev/null 2>&1 || true
+        if [ "$rc" = "0" ] || [ "$rc" = "2" ]; then
+          if save_issued "$PUBIP" /etc/nginx/ssl/ip.crt /etc/nginx/ssl/ip.key \
+             && openssl x509 -in /etc/nginx/ssl/ip.crt -noout -checkend 0 >/dev/null 2>&1; then
+            CERT=/etc/nginx/ssl/ip.crt
+            CERTKEY=/etc/nginx/ssl/ip.key
+            REAL_OK=1
+          fi
+        else
+          log_progress "   [注意] 真证书没申请到，改用自签名"
+          log_progress "     (常见原因: 云安全组没放行 80，或这个 IP 从公网访问不到)"
         fi
-      else
-        log_progress "   [注意] 真证书没申请到，改用自签名"
-        log_progress "     (常见原因: 云安全组没放行 80，或这个 IP 从公网访问不到)"
       fi
     else
       log_progress "   [注意] acme.sh 没装上，使用自签名证书"
