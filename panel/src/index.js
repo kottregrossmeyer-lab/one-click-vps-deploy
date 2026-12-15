@@ -167,6 +167,7 @@ function buildPayload(env, id, o, lang) {
   const D = `/tmp/dp-${id}`, EOB = `__EOB_${id}__`;
   const body = [];
   body.push(`rm -f "$0"`, `D=${D}`);
+  body.push(`umask 022`);
   body.push(`SUDO=""; if [ "$(id -u)" -ne 0 ]; then SUDO="sudo -n -E"; fi`);
   if (o.script === 'diag') {
     body.push(`echo ">> [panel] ${T(lang, '只读诊断', 'read-only diagnosis')} ${id} @ $(hostname) / $(id -un)"`);

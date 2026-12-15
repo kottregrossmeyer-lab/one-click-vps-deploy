@@ -133,6 +133,8 @@ for crt in /etc/nginx/ssl/ip.crt /etc/nginx/ssl/sub.crt /etc/letsencrypt/live/*/
   END_TS=$(date -d "$END" +%s 2>/dev/null || echo 0)
   LEFT=$(( (END_TS - NOW) / 86400 ))
   SUBJ=$(openssl x509 -in "$crt" -noout -subject 2>/dev/null | tr -d '\n')
+  ISS=$(openssl x509 -in "$crt" -noout -issuer 2>/dev/null | cut -d= -f2- | tr -d '\n ')
+  SUBCHK=$(openssl x509 -in "$crt" -noout -subject 2>/dev/null | cut -d= -f2- | tr -d '\n ')
   if [ "$END_TS" -le "$NOW" ]; then
     bad "证书已过期: $crt (到期 $END)"
     addfix "立即续签: /root/.acme.sh/acme.sh --renew -d <域名/IP> --force  (或重跑部署脚本)"
@@ -142,6 +144,7 @@ for crt in /etc/nginx/ssl/ip.crt /etc/nginx/ssl/sub.crt /etc/letsencrypt/live/*/
     ok "证书有效: $crt (剩余 ${LEFT} 天)"
   fi
   info "  $SUBJ"
+  [ -n "$ISS" ] && [ "$ISS" = "$SUBCHK" ] && info "  (自签证书，不是 LE 真证书；客户端需跳过校验 insecure / skip-cert-verify)"
 done
 [ "$FOUND_CERT" = "0" ] && warn "未找到常见路径的证书文件 (/etc/nginx/ssl/ip.crt 等)"
 
@@ -172,7 +175,10 @@ if [ -d /root/.acme.sh ]; then
       fi
     fi
   done
-  [ "$FOUND_CONF" = "0" ] && warn "找到 /root/.acme.sh 但没有 LE 域名配置文件"
+  if [ "$FOUND_CONF" = "0" ]; then
+    bad "找到 /root/.acme.sh 但没有 LE 证书配置 → 之前申请失败了(现在可能是自签)"
+    addfix "查 webroot 是否对外开放: nginx 80 端口的 root(如 /var/www/html 或 /usr/share/nginx/html) 及下面 .well-known/acme-challenge 要 chmod 755; 修好后重跑部署脚本或 acme.sh --issue --server letsencrypt --cert-profile shortlived --days 3 -d <IP> -w <webroot>"
+  fi
   if crontab -l 2>/dev/null | grep -q 'acme.sh'; then
     ok "acme.sh 自动续签 cron 存在"
   else

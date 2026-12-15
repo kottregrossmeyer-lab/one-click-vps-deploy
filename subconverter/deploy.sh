@@ -732,6 +732,8 @@ detect_acme_webroot() {
   for candidate in $(nginx -T 2>/dev/null | awk '/^[[:space:]]*root[[:space:]]/{print $2}' | tr -d ';' | sort -u); do
     [ -d "$candidate" ] || continue
     mkdir -p "$candidate/.well-known/acme-challenge" 2>/dev/null || continue
+    # 面板任务用 umask 077 跑，mkdir 出来的目录会是 700 → nginx(www-data/nginx) 进不去必 404
+    chmod 755 "$candidate/.well-known" "$candidate/.well-known/acme-challenge" 2>/dev/null || true
     probe=".acme-probe-$$"
     echo ok > "$candidate/.well-known/acme-challenge/$probe" 2>/dev/null || continue
     if curl -s -m 4 "http://127.0.0.1/.well-known/acme-challenge/$probe" 2>/dev/null | grep -q '^ok$'; then
@@ -794,7 +796,8 @@ case "$MODE" in
     fi
     ;;
   1)
-    mkdir -p /var/www/html
+    mkdir -p /var/www/html/.well-known/acme-challenge
+    chmod 755 /var/www/html /var/www/html/.well-known /var/www/html/.well-known/acme-challenge 2>/dev/null || true
     tee /etc/nginx/conf.d/sub-acme.conf >/dev/null <<NGX
 server {
     listen 80;
