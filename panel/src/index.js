@@ -21,6 +21,9 @@ const TICKET_TTL = 6 * 3600 * 1000;
 const isPublic = (env) => env.PUBLIC_MODE === '1';
 const dayLimit = (env) => Number(env.DAILY_LIMIT) || 5;
 const globalLimit = (env) => Number(env.GLOBAL_DAILY) || 300;
+const convertLimit = (env) => Number(env.CONVERT_DAILY_LIMIT) || 30;
+const convertGlobalLimit = (env) => Number(env.CONVERT_GLOBAL_DAILY) || 1000;
+const SUB_TTL_MS = 90 * 24 * 3600 * 1000;
 const dayKey = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); // quota resets at 00:00 Beijing
 const dec = (b) => (typeof b === 'string' ? b : new TextDecoder().decode(b || new Uint8Array()));
 const enc = new TextEncoder();
@@ -65,6 +68,7 @@ const ZH = {
   'fetch failed': '拉取订阅失败（可能被机场拦截/链接过期）—— 可以直接把订阅内容贴进来',
   'response too large': '订阅内容太大（超过 2MB）',
   'no supported nodes': '没找到支持的节点（目前只支持 VLESS / Hysteria2）',
+  'daily convert limit reached': '这个 IP 今天转换次数用完了，明天再来，或者用部署者令牌',
 };
 function tr(m, lang) {
   if (lang !== 'zh') return m;
@@ -275,11 +279,11 @@ async function turnstileOk(env, token, ip) {
 }
 
 // ---------- daily quota (public mode) ----------
-async function quota(env, ip, consume) {
+async function quota(env, ip, consume, opt = {}) {
   if (!env.QUOTA) return { ok: true, left: null };
   const stub = env.QUOTA.get(env.QUOTA.idFromName('v1'));
   const r = await stub.fetch('https://quota.internal/', { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ day: dayKey(), ip, limit: dayLimit(env), global: globalLimit(env), consume }) });
+    body: JSON.stringify({ day: dayKey(), ip, limit: opt.limit ?? dayLimit(env), global: opt.global ?? globalLimit(env), consume, scope: opt.scope || 'job' }) });
   return r.json();
 }
 
@@ -503,6 +507,9 @@ async function fetchSubscription(rawUrl, env) {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
+    // page.notebase.cn(订阅域名)只伺服订阅路径，其他一律 404
+    const subHost = (() => { try { return new URL(env.SUB_BASE || '').hostname; } catch { return ''; } })();
+    if (subHost && url.hostname === subHost && !p.startsWith('/v1/sub/compatible/')) return new Response('not found', { status: 404 });
     const ip = req.headers.get('cf-connecting-ip') || 'x';
     const LANG = req.headers.get('x-lang') === 'zh' ? 'zh' : 'en';
     const json = (o, st = 200) => jsonL(LANG, o, st);
@@ -512,6 +519,10 @@ export default {
       if (!token || !env.SUBS) return new Response('not found', { status: 404 });
       const data = await subLoad(env, token);
       if (!data) return new Response('not found', { status: 404 });
+      if (data.exp && Date.now() > data.exp) {
+        try { await env.SUBS.delete('s/' + token); } catch { /* ignore */ }
+        return new Response('not found', { status: 404 });
+      }
       const target = (url.searchParams.get('target') || '').toLowerCase();
       const ua = (req.headers.get('user-agent') || '').toLowerCase();
       let fmt = target;
@@ -567,9 +578,14 @@ export default {
         try {
           const res = /^https?:\/\/\S+$/i.test(input) ? await fetchSubscription(input, env) : convertInput(input);
           if (!res.count) return json({ error: 'no supported nodes', ignored: res.ignored || {} }, 400);
+          if (!owner) {
+            let q = { ok: true, left: null };
+            try { q = await quota(env, ip, true, { scope: 'convert', limit: convertLimit(env), global: convertGlobalLimit(env) }); } catch (e) { /* DO hiccup must not lock everyone out */ }
+            if (!q.ok) return json({ error: 'daily convert limit reached' }, 429);
+          }
           if (env.SUBS) {
             const token = randToken(16);
-            await subStore(env, token, { clash: res.clash, singbox: res.singbox, links: res.links });
+            await subStore(env, token, { clash: res.clash, singbox: res.singbox, links: res.links, exp: Date.now() + SUB_TTL_MS });
             const origin = String(env.SUB_BASE || '').replace(/\/+$/, '') || new URL(req.url).origin;
             const subPath = '/v1/sub/compatible/' + token;
             res.link = origin + subPath;
@@ -642,15 +658,21 @@ export default {
 export class Quota {
   constructor(state) { this.state = state; }
   async fetch(req) {
-    const { day, ip, limit, global, consume } = await req.json();
+    const { day, ip, limit, global, consume, scope } = await req.json();
+    const pre = scope === 'convert' ? 'c' : 'u';
     const lastDay = await this.state.storage.get('day');
     if (lastDay !== day) {
       const all = await this.state.storage.list();
-      const stale = [...all.keys()].filter((k) => k.startsWith('u:') && !k.startsWith('u:' + day + ':'));
+      const stale = [...all.keys()].filter((k) => {
+        if (!/^[ucg]:/.test(k)) return false;
+        const parts = k.split(':');
+        const d = parts[0] === 'g' ? parts[1] : (parts[1] === 'g' ? parts[2] : parts[1]);
+        return d !== day;
+      });
       if (stale.length) await this.state.storage.delete(stale);
       await this.state.storage.put('day', day);
     }
-    const uk = `u:${day}:${ip}`, gk = `g:${day}`;
+    const uk = `${pre}:${day}:${ip}`, gk = pre === 'c' ? `c:g:${day}` : `g:${day}`;
     const cur = await this.state.storage.get([uk, gk]);
     let n = cur.get(uk) || 0, g = cur.get(gk) || 0;
     const ok = n < limit && g < global;
