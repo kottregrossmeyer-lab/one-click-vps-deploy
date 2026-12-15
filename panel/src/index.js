@@ -240,6 +240,12 @@ async function status(t, off) {
   const text = new TextDecoder('utf-8').decode(bytes.slice(0, end)); // non-fatal: invalid bytes become U+FFFD
   return { text, next: off + end, done: code !== null && bytes.length < CHUNK, code };
 }
+async function diagnose(t, lang) {
+  await using ssh = await sshConnect(fromTicket(t));
+  const cmd = rootsh(`if command -v curl >/dev/null 2>&1; then S=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 25 https://mirror.notebase.cn/download/diag.sh) && [ -n "$S" ] && printf '%s\\n' "$S" | bash || echo "[X] 无法下载诊断脚本 (mirror.notebase.cn 不可达?)"; else echo "[X] 目标机缺少 curl，无法下载诊断脚本"; fi`);
+  const r = await ssh.exec(cmd);
+  return { text: (dec(r.stdout) + dec(r.stderr)).trim() };
+}
 async function cancel(t) {
   await using ssh = await sshConnect(fromTicket(t));
   const D = `/tmp/dp-${t.id}`;
@@ -600,6 +606,7 @@ export default {
         return json({ ticket });
       }
       if (p === '/api/status') return json(await status(t, Math.max(0, parseInt(body.off || 0, 10) || 0)));
+      if (p === '/api/diagnose') return json(await diagnose(t, LANG));
       if (p === '/api/cancel') return json(await cancel(t));
       if (p === '/api/stream') {
         const off = Math.max(0, parseInt(body.off || 0, 10) || 0);

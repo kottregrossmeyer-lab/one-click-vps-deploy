@@ -48,7 +48,11 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 .langmenu .opt .tick{width:14px;height:14px;flex:none;color:var(--acc);opacity:0;transition:opacity .1s}
 .langmenu .opt[aria-selected="true"] .tick{opacity:1}
 @media (max-width:640px){h1{padding-right:112px}.lang{right:6px;top:6px}}
-.ts{margin:14px 0 2px}.ts label{display:block;margin:0 0 8px}</style></head><body><div id="gate" class="hide"><div class="card"><b data-i="human">Human check</b><p class="sub" data-i="humanLead"></p><div id="tslot"></div></div></div><main>
+.ts{margin:14px 0 2px}.ts label{display:block;margin:0 0 8px}
+.sec{font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--mut);margin:16px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--bd)}
+.sec.first{margin-top:0}
+.diag{border-color:#3b4c66}
+</style></head><body><div id="gate" class="hide"><div class="card"><b data-i="human">Human check</b><p class="sub" data-i="humanLead"></p><div id="tslot"></div></div></div><main>
 <div class="lang" id="lang">
 <button class="langbtn" id="langbtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Language">
 <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.6 2.7 2.6 15.3 0 18"/><path d="M12 3c-2.6 2.7-2.6 15.3 0 18"/></svg>
@@ -66,9 +70,17 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 
 <div class="card hide" id="tokcard"><label data-i="token">Access token</label><div class="row" style="margin:0"><input id="tok" type="password" autocomplete="off" style="max-width:360px"><button class="sec" id="savetok" data-i="save">Save</button></div><div class="hint" id="tokhint">Public mode: no token needed — each IP gets 5 runs per day.</div></div>
 
-<div class="card jobs hide" id="jobscard"><b data-i="recent">Recent jobs (this browser)</b><div id="jobs"></div></div>
-
 <div class="card">
+<div class="sec first" data-i="sec_service">Service</div>
+<div class="grid">
+<div><label data-i="script">Service</label><select id="script">
+<option value="hy2" data-i="o_hy2" selected>VPS one-click setup</option>
+<option value="setup" data-i="o_setup">Subscription converter</option>
+<option value="convert" data-i="o_convert">Serverless subscription convert</option></select></div>
+</div>
+
+<div id="sshblock">
+<div class="sec" data-i="sec_target">SSH target</div>
 <div class="grid" id="sshgrid">
 <div><label data-i="host">VPS host / IP</label><input id="host" placeholder="203.0.113.10"></div>
 <div><label data-i="port">SSH port</label><input id="port" value="22"></div>
@@ -76,20 +88,17 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 <div><label data-i="pw">Password</label><input id="pw" type="password" autocomplete="off"></div>
 </div>
 <div id="keywrap" style="margin-top:12px"><label data-i="key">…or SSH private key (PKCS8 PEM with a PRIVATE KEY header; optional, used instead of password)</label><textarea id="key" spellcheck="false"></textarea></div>
-<div class="grid" style="margin-top:12px">
-<div><label data-i="script">Script</label><select id="script">
-<option value="hy2" data-i="o_hy2" selected>VPS one-click setup</option>
-<option value="setup" data-i="o_setup">Subscription converter</option>
-<option value="convert" data-i="o_convert">Serverless subscription convert</option></select></div>
 </div>
-<div id="f-setup" style="margin-top:12px"><div class="grid">
+
+<div id="f-setup" style="margin-top:4px"><div class="sec" data-i="sec_options">Options</div><div class="grid">
 <div><label data-i="link">Node link 1 (vless:// or hysteria2://) *</label><input id="link" autocomplete="off"></div>
 <div><label data-i="link2">Node link 2 (optional, the other protocol)</label><input id="link2" autocomplete="off"></div>
 <div><label data-i="hp">HTTPS port (blank = 51200)</label><input id="hp"></div>
 <div><label data-i="hp2">HTTP port (blank = HTTPS+1)</label><input id="hp2"></div>
 <div><label data-i="pip">Public IP (blank = auto-detect)</label><input id="pip"></div></div></div>
-<div id="f-ans" class="hide" style="margin-top:12px"><div id="hy2form" class="hide"></div></div>
-<div id="f-convert" class="hide" style="margin-top:12px">
+<div id="f-ans" class="hide" style="margin-top:4px"><div class="sec" data-i="sec_options">Options</div><div id="hy2form" class="hide"></div></div>
+<div id="f-convert" class="hide" style="margin-top:4px">
+<div class="sec" data-i="sec_convert">Convert subscription (no server needed)</div>
 <label data-i="cv_label">Airport subscription URL, or raw node links / subscription content (VLESS / HY2)</label>
 <textarea id="cvin" spellcheck="false" style="min-height:120px" data-ph="cv_ph"></textarea>
 <div class="hint" data-i="cv_hint"></div>
@@ -101,6 +110,7 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 <div class="hit" style="margin-top:8px"><div class="hk"><b data-i="cv_fmt">Format-specific links</b></div><div class="hint" style="margin:4px 0 0" data-i="cv_fmt_hint"></div><div class="row" style="margin-top:8px"><button class="sec" id="cvfclash" data-i="cv_copy_clash">Copy Clash link</button><button class="sec" id="cvfsingbox" data-i="cv_copy_singbox">Copy sing-box link</button><button class="sec" id="cvfb64" data-i="cv_copy_b64">Copy base64 link</button></div><pre id="cvfmtlinks" style="min-height:60px;max-height:160px;margin-top:8px"></pre></div>
 </div>
 </div>
+<div class="sec" id="actionsec" data-i="sec_actions">Run</div>
 <div class="row" id="dryrow"><label style="margin:0"><input type="checkbox" id="dry" style="width:auto"> <span data-i="dry">Dry run (download + syntax check only, nothing executed)</span></label></div>
 <div class="row" id="runrow"><button id="go" data-i="go">Run script</button><button class="sec" id="gostream" data-i="gostream" data-al="gostream_al">Run + live stream</button><button class="sec" id="cancel" disabled data-i="cancel">Cancel job</button></div>
 <div id="privnote" class="warn" style="margin-top:8px" data-i="priv">Credentials go over HTTPS to the Worker, which uses them only to open the SSH session. To allow resuming after a refresh they are sealed (AES-GCM, 6h) into a ticket kept in this browser's localStorage.</div>
@@ -109,6 +119,8 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 <div class="card" id="logcard"><div class="st" id="st">idle</div>
 <div class="res card hide" id="res"><div class="reshd"><span class="dot"></span><b data-i="result">Result</b></div><div id="resbody"></div></div>
 <pre id="log"></pre></div>
+<div class="card diag hide" id="diagcard"><div class="sec first" data-i="diag_title">Auto diagnosis (after failure)</div><pre id="diagout" style="min-height:80px;max-height:45vh"></pre></div>
+<div class="card jobs hide" id="jobscard"><b data-i="recent">Recent jobs (this browser)</b><div id="jobs"></div></div>
 </main>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async></script>
 <script>const TURNSTILE_SITEKEY="__TURNSTILE_SITEKEY__";</script>
@@ -160,6 +172,8 @@ const I={
   cv_link:'Subscription link (paste into your client — format auto-detected)',
   cv_fmt:'Format-specific links',cv_fmt_hint:'The link above works for every client; or force a format with these:',
   cv_copy_clash:'Copy Clash link',cv_copy_singbox:'Copy sing-box link',cv_copy_b64:'Copy base64 link',
+  sec_service:'Service',sec_target:'SSH target',sec_options:'Options',sec_convert:'Convert subscription (no server needed)',sec_actions:'Run',
+  diag_title:'Auto diagnosis (after failure)',diag_running:'diagnosing\u2026',diag_failed:'diagnosis failed: ',
   langLabel:'Language'
  },
  zh:{
@@ -207,6 +221,8 @@ const I={
   cv_link:'订阅链接（直接填进客户端，自动识别格式）',
   cv_fmt:'固定格式链接',cv_fmt_hint:'上面那条通用链接所有客户端都能用；需要强制格式就用这些：',
   cv_copy_clash:'复制 Clash 链接',cv_copy_singbox:'复制 sing-box 链接',cv_copy_b64:'复制原始节点链接（base64）',
+  sec_service:'服务',sec_target:'SSH 目标',sec_options:'参数',sec_convert:'转换订阅（免服务器）',sec_actions:'执行',
+  diag_title:'失败自动诊断',diag_running:'正在诊断\u2026',diag_failed:'诊断失败：',
   langLabel:'语言'
  }
 };
@@ -326,7 +342,9 @@ const sel=()=>{const s=$('script').value;const conv=s==='convert';
  $('f-setup').classList.toggle('hide',s!=='setup');
  $('f-ans').classList.toggle('hide',s!=='hy2');
  $('hy2form').classList.toggle('hide',s!=='hy2');
- ['sshgrid','keywrap','dryrow','runrow','privnote','logcard'].forEach(id=>{const el=$(id);if(el)el.classList.toggle('hide',conv)});
+ ['sshblock','sshgrid','keywrap','actionsec','dryrow','runrow','privnote'].forEach(id=>{const el=$(id);if(el)el.classList.toggle('hide',conv)});
+ $('logcard').classList.toggle('hide',conv);
+ if(conv)$('diagcard').classList.add('hide');
  $('f-convert').classList.toggle('hide',!conv);
  if(s==='hy2'){if(!HY2V.user)hy2Defaults();renderHy2()}};
 $('script').onchange=sel;sel();
@@ -378,15 +396,24 @@ function restoreLogin(){try{const s=JSON.parse(sessionStorage.getItem('dp-login'
 async function adoptNewUser(j){if(j.adopted||j.dry)return;const c=createdLogin();if(!c)return;j.adopted=true;
  try{const r=await api('adopt',{ticket:j.ticket,user:c.user,password:c.password,key:c.key});j.ticket=r.ticket;saveJob(j);rememberLogin(c.user,c.password,c.key);setSt(()=>L('switched')+' '+c.user)}
  catch(e){j.adopted=false}}
-async function follow(j,off,stream){running=true;cur=j;$('cancel').disabled=false;setRunLock();const t0=Date.now();
+async function runDiag(j){
+ const card=$('diagcard'),out=$('diagout');card.classList.remove('hide');out.textContent=L('diag_running');
+ try{const r=await api('diagnose',{ticket:j.ticket});out.textContent=(r&&r.text)||'(empty)';}
+ catch(e){out.textContent=L('diag_failed')+e.message;}
+ card.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+async function follow(j,off,stream){running=true;cur=j;$('cancel').disabled=false;setRunLock();const t0=Date.now();let code=null;
+ $('diagcard').classList.add('hide');$('diagout').textContent='';
  try{
   if(stream){const r=await api('stream',{ticket:j.ticket,off},true);const rd=r.body.getReader(),d=new TextDecoder('utf-8');
    for(;;){const{value,done}=await rd.read();if(done)break;buf+=d.decode(value,{stream:true});paint();setSt(()=>L('job')+' '+j.id+' '+L('streaming')+((Date.now()-t0)/1000|0)+'s')}
-   buf+=d.decode();paint();setSt(()=>L('job')+' '+j.id+' '+L('streamEnd'));await adoptNewUser(j)}
+   buf+=d.decode();paint();setSt(()=>L('job')+' '+j.id+' '+L('streamEnd'));await adoptNewUser(j);
+   const m=/\[panel\][^\n]*(?:exit=|退出码\s*)(\d+)/.exec(strip(buf));if(m)code=parseInt(m[1],10)}
   else for(;;){const s=await api('status',{ticket:j.ticket,off});buf+=s.text;off=s.next;paint();
    setSt(()=>L('job')+' '+j.id+' '+(s.done?L('finished')+s.code:L('running')+((Date.now()-t0)/1000|0)+'s'),s.done&&s.code!==0?'err':'');
-   if(s.done){await adoptNewUser(j);break}await sleep(3000)}
+   if(s.done){code=s.code;await adoptNewUser(j);break}await sleep(3000)}
  }catch(e){setSt(()=>L('err')+e.message,'err')}
+ if(code!==null&&code!==0)await runDiag(j);
  showResult();running=false;setRunLock();$('cancel').disabled=true}
 let TS_TOKEN='', TS_WID=null;
 function setRunLock(){ const lock=running; $('go').disabled=lock; $('gostream').disabled=lock; }
