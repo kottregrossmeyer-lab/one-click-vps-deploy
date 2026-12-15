@@ -386,7 +386,8 @@ function literalIpCidr(address) {
   if (a.includes(':')) return `[${a}]/128`;
   return null;
 }
-export function buildSingboxFromNodes(nodes) {
+export function buildSingboxFromNodes(nodes, opts = {}) {
+  const withUi = opts.ui !== false;
   const { outbounds } = buildOutbounds(nodes);
   const proxyTag = 'proxy';
   const ruleServerHost = new URL(RULE_SERVER).hostname;
@@ -462,9 +463,7 @@ export function buildSingboxFromNodes(nodes) {
       cache_file: { enabled: true, store_fakeip: true },
       clash_api: {
         external_controller: '0.0.0.0:9090',
-        external_ui: 'ui',
-        external_ui_download_url: DASHBOARD_URL,
-        external_ui_download_detour: 'direct',
+        ...(withUi ? { external_ui: 'ui', external_ui_download_url: DASHBOARD_URL, external_ui_download_detour: 'direct' } : {}),
         default_mode: 'rule',
         access_control_allow_private_network: true,
       },
@@ -719,6 +718,7 @@ export function convertInput(input) {
     count: nodes.length, vless, hy2, ignored, nodeList,
     clash: buildClashFromNodes(nodes),
     singbox: JSON.stringify(buildSingboxFromNodes(nodes), null, 2),
+    singboxNoUi: JSON.stringify(buildSingboxFromNodes(nodes, { ui: false }), null, 2),
     links: nodes.map(nodeToUri).filter(Boolean).join('\n') + '\n',
   };
 }

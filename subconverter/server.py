@@ -154,7 +154,7 @@ SHADOWROCKET_CACHE_TTL = 3600
 
 
 # ── 缓存 ──
-_cache = {'mtime': 0, 'singbox': None, 'singbox_router': None, 'clash': None, 'raw_vless': None, 'node_name': 'node'}
+_cache = {'mtime': 0, 'singbox': None, 'singbox_router': None, 'singbox_no_ui': None, 'singbox_router_no_ui': None, 'clash': None, 'raw_vless': None, 'node_name': 'node'}
 
 
 def _url_fragment(raw):
@@ -330,7 +330,7 @@ def _hy2_outbound(node):
     return ob
 
 
-def _singbox_skeleton(nodes, router_mode=False, v6_on=False):
+def _singbox_skeleton(nodes, router_mode=False, v6_on=False, with_ui=True):
     """sing-box 配置骨架(节点 outbounds / tun / DNS servers / http_clients / experimental)。
     分流规则由 build_singbox 注入规则集版(dns.rules / route.rules / route.rule_set)。"""
     proxy_tag = 'proxy'
@@ -399,9 +399,11 @@ def _singbox_skeleton(nodes, router_mode=False, v6_on=False):
             'cache_file': {'enabled': True, 'store_fakeip': True},
             'clash_api': {
                 'external_controller': '0.0.0.0:9090',
-                'external_ui': 'ui',
-                'external_ui_download_url': DASHBOARD_URL,
-                'external_ui_download_detour': 'direct',
+                # 手机(尤其 SFA/SFI)不需要面板且 UI zip 近 10MB, 启动时去下会拖慢甚至卡住;
+                # 按 UA 只给路由器/桌面返回 external_ui 字段 (with_ui=False 时去掉这三个)
+                **({'external_ui': 'ui',
+                    'external_ui_download_url': DASHBOARD_URL,
+                    'external_ui_download_detour': 'direct'} if with_ui else {}),
                 'default_mode': 'rule',
                 'access_control_allow_private_network': True,
             },
@@ -618,12 +620,12 @@ def _rules_clash_providers():
     return out
 
 
-def build_singbox(nodes, router_mode=False, v6_on=False):
+def build_singbox(nodes, router_mode=False, v6_on=False, with_ui=True):
     """规则集模式 sing-box: 复用 _singbox_skeleton 的骨架(outbounds/tun/DNS servers/http_clients/
     experimental 全同), 填 dns.rules / route.rules / route.rule_set 三段(顺序对齐 rule.worker.js)。
     顺序铁律: private/dw-*-cn/apple 直连排最前 → google/microsoft/域名代理 → cn/geoip-cn 国内兜底 →
     geolocation-!cn 境外兜底。关 v6 的做法见 _singbox_skeleton 文档串。"""
-    cfg = _singbox_skeleton(nodes, router_mode, v6_on)
+    cfg = _singbox_skeleton(nodes, router_mode, v6_on, with_ui)
     proxy_tag = 'proxy'
     node_hosts = list(dict.fromkeys(n['address'] for n in nodes))  # 去重(双节点常同域)
     node_ip_cidrs = [x for x in (_literal_ip_cidr(h) for h in node_hosts) if x]
@@ -772,6 +774,9 @@ def get_configs(v6_on=False):
         _cache['nodes'] = nodes
         _cache['singbox'] = json.dumps(build_singbox(nodes), indent=2, ensure_ascii=False)
         _cache['singbox_router'] = json.dumps(build_singbox(nodes, router_mode=True), indent=2, ensure_ascii=False)
+        _cache['singbox_no_ui'] = json.dumps(build_singbox(nodes, with_ui=False), indent=2, ensure_ascii=False)
+        _cache['singbox_router_no_ui'] = json.dumps(build_singbox(nodes, router_mode=True, with_ui=False),
+                                                    indent=2, ensure_ascii=False)
         _cache['clash'] = build_clash(nodes)
     if v6_on:
         nodes = _cache.get('nodes') or []
@@ -779,6 +784,10 @@ def get_configs(v6_on=False):
                     singbox=json.dumps(build_singbox(nodes, v6_on=True), indent=2, ensure_ascii=False),
                     singbox_router=json.dumps(build_singbox(nodes, router_mode=True, v6_on=True),
                                               indent=2, ensure_ascii=False),
+                    singbox_no_ui=json.dumps(build_singbox(nodes, v6_on=True, with_ui=False),
+                                             indent=2, ensure_ascii=False),
+                    singbox_router_no_ui=json.dumps(build_singbox(nodes, router_mode=True, v6_on=True, with_ui=False),
+                                                    indent=2, ensure_ascii=False),
                     clash=build_clash(nodes, v6_on=True))
     return _cache
 
@@ -816,7 +825,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
             # sing-box (router=1 输出 auto_redirect; ⚠️ 不再写 stack —— 1.15 弃用 / 1.17 移除)
             if any(k in ua for k in ('sing-box', 'sfa', 'sfi', 'sfm')) or target == 'singbox':
-                body = c['singbox_router'] if router else c['singbox']
+                # UI 面板(近 10MB) 只给路由器/桌面(Windows)用; 手机客户端 UA 默认不带 external_ui, 避免启动去下 UI 拖慢
+                ui_q = (qs.get('ui', [''])[0] or '').lower()
+                is_mobile_ua = any(k in ua for k in ('sfa', 'sfi', 'sfm', 'android', 'iphone', 'ipad', 'ios'))
+                if ui_q in ('0', 'false', 'off', 'no'):
+                    want_ui = False
+                elif ui_q in ('1', 'true', 'on', 'yes'):
+                    want_ui = True
+                elif router:
+                    want_ui = True
+                else:
+                    want_ui = not is_mobile_ua
+                body = c.get('singbox_router' if want_ui else 'singbox_router_no_ui') if router \
+                    else c.get('singbox' if want_ui else 'singbox_no_ui')
+                if not body:
+                    body = c['singbox_router'] if router else c['singbox']
                 self._respond(200, body, 'application/json')
                 return
 

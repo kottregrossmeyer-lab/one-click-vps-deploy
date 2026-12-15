@@ -534,7 +534,15 @@ export default {
       const hdr = { 'profile-update-interval': '24', 'cache-control': 'no-store' };
       let body, ct;
       if (fmt === 'clash') { body = data.clash || ''; ct = 'text/yaml; charset=utf-8'; }
-      else if (fmt === 'singbox' || fmt === 'sing-box') { body = data.singbox || ''; ct = 'application/json; charset=utf-8'; }
+      else if (fmt === 'singbox' || fmt === 'sing-box') {
+        const uiQ = url.searchParams.get('ui');
+        let wantUi;
+        if (uiQ !== null) wantUi = !['0', 'false', 'off', 'no'].includes(uiQ.toLowerCase());
+        else if ((url.searchParams.get('router') || '') === '1') wantUi = true;
+        else wantUi = !/sfa|sfi|sfm|android|iphone|ipad|ios/.test(ua);
+        body = (wantUi ? data.singbox : (data.singbox_no_ui || data.singbox)) || '';
+        ct = 'application/json; charset=utf-8';
+      }
       else { body = b64text(data.links || ''); ct = 'text/plain; charset=utf-8'; }
       return new Response(req.method === 'HEAD' ? null : body, { headers: { 'content-type': ct, ...hdr } });
     }
@@ -585,7 +593,9 @@ export default {
           }
           if (env.SUBS) {
             const token = randToken(16);
-            await subStore(env, token, { clash: res.clash, singbox: res.singbox, links: res.links, exp: Date.now() + SUB_TTL_MS });
+            const noUi = res.singboxNoUi || '';
+            await subStore(env, token, { clash: res.clash, singbox: res.singbox, singbox_no_ui: noUi, links: res.links, exp: Date.now() + SUB_TTL_MS });
+            delete res.singboxNoUi;
             const origin = String(env.SUB_BASE || '').replace(/\/+$/, '') || new URL(req.url).origin;
             const subPath = '/v1/sub/compatible/' + token;
             res.link = origin + subPath;
@@ -595,6 +605,7 @@ export default {
               b64: origin + subPath + '?target=b64',
             };
           }
+          delete res.singboxNoUi;
           return json(res);
         } catch (e) {
           if (e instanceof UserError) throw e;
