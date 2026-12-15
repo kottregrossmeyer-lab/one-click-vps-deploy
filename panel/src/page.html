@@ -12,7 +12,7 @@ input,textarea,select{width:100%;background:#0c0e12;color:var(--fg);border:1px s
 textarea{font-family:ui-monospace,Consolas,monospace;min-height:64px}
 button{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:9px 16px;font:inherit;cursor:pointer}button.sec{background:#2a2f3a}button:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
-pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px;min-height:220px;max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font:12px/1.45 ui-monospace,Consolas,monospace;margin:0}
+pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px;min-height:280px;max-height:72vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font:13px/1.5 ui-monospace,Consolas,monospace;margin:0}
 .reshd{display:flex;align-items:center;gap:9px;margin:0 0 4px;font-size:13px;color:var(--fg)}
 .reshd .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(62,207,142,.13);flex:none}
 .hit{padding:11px 0;border-top:1px solid var(--bd)}.hit:first-child{border-top:0;padding-top:2px}
@@ -52,6 +52,12 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 .sec{font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--mut);margin:16px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--bd)}
 .sec.first{margin-top:0}
 .diag{border-color:#3b4c66}
+
+.logbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+#logcard.expand{position:fixed;left:8px;right:8px;top:8px;bottom:8px;z-index:60;margin:0;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#logcard.expand #log{flex:1;min-height:0;max-height:none}
+#logcard.expand .res{max-height:28vh;overflow:auto}
+@media (max-width:640px){main{padding:12px}}
 </style></head><body><div id="gate" class="hide"><div class="card"><b data-i="human">Human check</b><p class="sub" data-i="humanLead"></p><div id="tslot"></div></div></div><main>
 <div class="lang" id="lang">
 <button class="langbtn" id="langbtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Language">
@@ -115,7 +121,7 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 <div id="privnote" class="warn" style="margin-top:8px" data-i="priv">Credentials go over HTTPS to the Worker, which uses them only to open the SSH session. To allow resuming after a refresh they are sealed (AES-GCM, 6h) into a ticket kept in this browser's localStorage.</div>
 </div>
 
-<div class="card" id="logcard"><div class="st" id="st">idle</div>
+<div class="card" id="logcard"><div class="logbar"><div class="st" id="st" style="margin:0">idle</div><button class="sec" id="logexp" type="button" style="padding:5px 12px;font-size:12px">Enlarge</button></div>
 <div class="res card hide" id="res"><div class="reshd"><span class="dot"></span><b data-i="result">Result</b></div><div id="resbody"></div></div>
 <pre id="log"></pre></div>
 <div class="card diag hide" id="diagcard"><div class="sec first" data-i="diag_title">Auto diagnosis (after failure)</div><pre id="diagout" style="min-height:80px;max-height:45vh"></pre></div>
@@ -174,6 +180,7 @@ const I={
   sec_service:'Service',sec_target:'SSH target',sec_options:'Options',sec_convert:'Convert subscription (no server needed)',sec_actions:'Run',
   diag_title:'Auto diagnosis (after failure)',diag_running:'diagnosing\u2026',diag_failed:'diagnosis failed: ',
   diagbtn:'Diagnose (read-only)',diagbtn_al:'Run a read-only server diagnostic',
+  logexp:'Enlarge output',logexp_off:'Shrink output',
   langLabel:'Language'
  },
  zh:{
@@ -224,6 +231,7 @@ const I={
   sec_service:'服务',sec_target:'SSH 目标',sec_options:'参数',sec_convert:'转换订阅（免服务器）',sec_actions:'执行',
   diag_title:'失败自动诊断',diag_running:'正在诊断\u2026',diag_failed:'诊断失败：',
   diagbtn:'诊断（只读）',diagbtn_al:'只读体检：检查端口/服务/证书/防火墙并给出修复建议',
+  logexp:'放大输出框',logexp_off:'还原输出框',
   langLabel:'语言'
  }
 };
@@ -253,6 +261,7 @@ function applyLang(){
  $('langbtn').setAttribute('aria-label',L('langLabel'));
  document.querySelectorAll('#langmenu .opt').forEach(o=>o.setAttribute('aria-selected',o.dataset.lang===LANG?'true':'false'));
  $('st').textContent=stFn();
+ const le=$('logexp');if(le)le.textContent=$('logcard').classList.contains('expand')?L('logexp_off'):L('logexp');
  renderTokenHint();
  if($('script').value==='hy2'&&HY2V.user)renderHy2();
  renderJobs();
@@ -449,6 +458,7 @@ async function resume(j){if(running)return;
 document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
 $('go').onclick=()=>run(true);$('godiag').onclick=runDiagJob;
+$('logexp').onclick=()=>{const c=$('logcard');const on=c.classList.toggle('expand');$('logexp').textContent=on?L('logexp_off'):L('logexp');};
 $('cancel').onclick=async()=>{if(!cur)return;try{const r=await api('cancel',{ticket:cur.ticket});setSt(()=>L('cancelRes')+(/killed/.test(r.result)?L('killed'):L('nothing')))}catch(e){setSt(()=>L('cancelErr')+e.message,'err')}};
 function cvCopy(text,btn){if(!text)return;navigator.clipboard.writeText(text).then(()=>{const o=btn.textContent;btn.textContent=L('copied');setTimeout(()=>{btn.textContent=o},1200)})}
 function cvDownload(name,text){if(!text)return;const blob=new Blob([text],{type:'text/plain;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
