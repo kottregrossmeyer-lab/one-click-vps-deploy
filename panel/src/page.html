@@ -71,8 +71,7 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 <div class="card hide" id="tokcard"><label data-i="token">Access token</label><div class="row" style="margin:0"><input id="tok" type="password" autocomplete="off" style="max-width:360px"><button class="sec" id="savetok" data-i="save">Save</button></div><div class="hint" id="tokhint">Public mode: no token needed — each IP gets 5 runs per day.</div></div>
 
 <div class="card">
-<div class="sec first" data-i="sec_service">Service</div>
-<div class="grid">
+<div class="grid" style="margin-top:0">
 <div><label data-i="script">Service</label><select id="script">
 <option value="hy2" data-i="o_hy2" selected>VPS one-click setup</option>
 <option value="setup" data-i="o_setup">Subscription converter</option>
@@ -112,7 +111,7 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 </div>
 <div class="sec" id="actionsec" data-i="sec_actions">Run</div>
 <div class="row" id="dryrow"><label style="margin:0"><input type="checkbox" id="dry" style="width:auto"> <span data-i="dry">Dry run (download + syntax check only, nothing executed)</span></label></div>
-<div class="row" id="runrow"><button id="go" data-i="go">Run script</button><button class="sec" id="gostream" data-i="gostream" data-al="gostream_al">Run + live stream</button><button class="sec" id="cancel" disabled data-i="cancel">Cancel job</button></div>
+<div class="row" id="runrow"><button id="go" data-i="go">Run script</button><button class="sec" id="godiag" data-i="diagbtn" data-al="diagbtn_al">Diagnose</button><button class="sec" id="cancel" disabled data-i="cancel">Cancel job</button></div>
 <div id="privnote" class="warn" style="margin-top:8px" data-i="priv">Credentials go over HTTPS to the Worker, which uses them only to open the SSH session. To allow resuming after a refresh they are sealed (AES-GCM, 6h) into a ticket kept in this browser's localStorage.</div>
 </div>
 
@@ -174,6 +173,7 @@ const I={
   cv_copy_clash:'Copy Clash link',cv_copy_singbox:'Copy sing-box link',cv_copy_b64:'Copy base64 link',
   sec_service:'Service',sec_target:'SSH target',sec_options:'Options',sec_convert:'Convert subscription (no server needed)',sec_actions:'Run',
   diag_title:'Auto diagnosis (after failure)',diag_running:'diagnosing\u2026',diag_failed:'diagnosis failed: ',
+  diagbtn:'Diagnose (read-only)',diagbtn_al:'Run a read-only server diagnostic',
   langLabel:'Language'
  },
  zh:{
@@ -223,6 +223,7 @@ const I={
   cv_copy_clash:'复制 Clash 链接',cv_copy_singbox:'复制 sing-box 链接',cv_copy_b64:'复制原始节点链接（base64）',
   sec_service:'服务',sec_target:'SSH 目标',sec_options:'参数',sec_convert:'转换订阅（免服务器）',sec_actions:'执行',
   diag_title:'失败自动诊断',diag_running:'正在诊断\u2026',diag_failed:'诊断失败：',
+  diagbtn:'诊断（只读）',diagbtn_al:'只读体检：检查端口/服务/证书/防火墙并给出修复建议',
   langLabel:'语言'
  }
 };
@@ -416,7 +417,7 @@ async function follow(j,off,stream){running=true;cur=j;$('cancel').disabled=fals
  if(code!==null&&code!==0)await runDiag(j);
  showResult();running=false;setRunLock();$('cancel').disabled=true}
 let TS_TOKEN='', TS_WID=null;
-function setRunLock(){ const lock=running; $('go').disabled=lock; $('gostream').disabled=lock; }
+function setRunLock(){ const lock=running; $('go').disabled=lock; $('godiag').disabled=lock; }
 function mountGate(){
  const gate=$('gate'); if(!gate) return;
  if(!TURNSTILE_SITEKEY || (INFO&&(INFO.owner||INFO.human))){ gate.classList.add('hide'); return; }
@@ -438,11 +439,16 @@ async function run(stream){if(running)return;
   args:{link:$('link').value,link2:$('link2').value,httpsPort:$('hp').value.trim(),httpPort:$('hp2').value.trim(),publicIp:$('pip').value.trim(),answers:$('script').value==='hy2'?composeHy2():[]}};
  try{const j=await api('start',body);loadInfo();const rec={id:j.id,ticket:j.ticket,script:j.script,host:j.host,dry:j.dry,expires:j.expires,started:Date.now()};saveJob(rec);await follow(rec,0,stream)}
  catch(e){setSt(()=>L('err')+e.message,'err');if(/人机|human check/i.test(e.message||''))mountGate()}}
+async function runDiagJob(){if(running)return;
+ buf='';paint();$('res').classList.add('hide');$('diagcard').classList.add('hide');setSt(()=>L('starting'));
+ const body={host:$('host').value.trim(),port:$('port').value.trim(),user:$('user').value.trim(),password:$('pw').value,key:$('key').value,script:'diag',dry:false,turnstile:TS_TOKEN,args:{answers:[]}};
+ try{const j=await api('start',body);const rec={id:j.id,ticket:j.ticket,script:j.script,host:j.host,dry:j.dry,expires:j.expires,started:Date.now()};saveJob(rec);await follow(rec,0,true)}
+ catch(e){setSt(()=>L('err')+e.message,'err');if(/人机|human check/i.test(e.message||''))mountGate()}}
 async function resume(j){if(running)return;
  buf='';paint();$('log').scrollIntoView({behavior:'smooth',block:'start'});await follow(j,0,false)}
 document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
-$('go').onclick=()=>run(false);$('gostream').onclick=()=>run(true);
+$('go').onclick=()=>run(true);$('godiag').onclick=runDiagJob;
 $('cancel').onclick=async()=>{if(!cur)return;try{const r=await api('cancel',{ticket:cur.ticket});setSt(()=>L('cancelRes')+(/killed/.test(r.result)?L('killed'):L('nothing')))}catch(e){setSt(()=>L('cancelErr')+e.message,'err')}};
 function cvCopy(text,btn){if(!text)return;navigator.clipboard.writeText(text).then(()=>{const o=btn.textContent;btn.textContent=L('copied');setTimeout(()=>{btn.textContent=o},1200)})}
 function cvDownload(name,text){if(!text)return;const blob=new Blob([text],{type:'text/plain;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}

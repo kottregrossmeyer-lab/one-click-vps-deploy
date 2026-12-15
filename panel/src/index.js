@@ -132,7 +132,7 @@ function validateStart(b) {
   if (!o.password && !o.key) bad('password or private key required');
   if (o.password.length > 256) bad('password too long');
   if (o.key && (!/^-----BEGIN (?:PRIVATE|RSA PRIVATE|EC PRIVATE) KEY-----/.test(o.key) || o.key.length > 8000)) bad('key must be a PKCS8 PEM (PRIVATE KEY header); convert OpenSSH keys with: ssh-keygen -p -m PKCS8 -f key');
-  o.script = b.script; if (!SCRIPTS[o.script]) bad('unknown script');
+  o.script = b.script; if (o.script !== 'diag' && !SCRIPTS[o.script]) bad('unknown script');
   o.dry = !!b.dry;
   const a = b.args || {};
   o.link = (a.link || '').trim(); o.link2 = (a.link2 || '').trim();
@@ -164,10 +164,15 @@ async function sshConnect(o) {
 
 // ---------- job script generation (fixed templates; user input only as quoted data) ----------
 function buildPayload(env, id, o, lang) {
-  const S = SCRIPTS[o.script], SRC = scriptUrl(env, o.script), D = `/tmp/dp-${id}`, EOB = `__EOB_${id}__`;
+  const D = `/tmp/dp-${id}`, EOB = `__EOB_${id}__`;
   const body = [];
   body.push(`rm -f "$0"`, `D=${D}`);
   body.push(`SUDO=""; if [ "$(id -u)" -ne 0 ]; then SUDO="sudo -n -E"; fi`);
+  if (o.script === 'diag') {
+    body.push(`echo ">> [panel] ${T(lang, '只读诊断', 'read-only diagnosis')} ${id} @ $(hostname) / $(id -un)"`);
+    body.push(`if command -v curl >/dev/null 2>&1; then S=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 https://mirror.notebase.cn/download/diag.sh) && [ -n "$S" ] && printf '%s\\n' "$S" | $SUDO bash || echo "[X] ${T(lang, '无法下载诊断脚本 (mirror 不可达?)', 'failed to download diag.sh')}"; else echo "[X] ${T(lang, '目标机缺少 curl', 'curl missing on host')}"; fi`);
+  } else {
+  const S = SCRIPTS[o.script], SRC = scriptUrl(env, o.script);
   body.push(`echo ">> [panel] ${T(lang, '任务', 'job')} ${id}: ${S.label}${o.dry ? T(lang, '（试运行：仅下载并检查语法）', ' (DRY RUN: download + syntax check only)') : ''} @ $(hostname) / $(id -un)"`);
   body.push(`curl -fsSL --retry 5 --retry-delay 2 --connect-timeout 20 --max-time 180 -o $D/script.sh ${shq(SRC)} || { echo "[panel] ${T(lang, '下载失败：', 'download failed: ')}${SRC}"; exit 1; }`);
   body.push(`echo ">> [panel] ${T(lang, '已下载', 'downloaded')} $(wc -c < $D/script.sh) bytes, md5 $(md5sum < $D/script.sh | cut -c1-12)"`);
@@ -188,6 +193,7 @@ function buildPayload(env, id, o, lang) {
     } else ans = o.answers;
     body.push(`export TERM=xterm DEBIAN_FRONTEND=noninteractive`);
     body.push(`printf '%s\\n' ${ans.map(shq).join(' ')} | $SUDO bash $D/script.sh`);
+  }
   }
   const outer = [
     '#!/bin/bash',
@@ -584,7 +590,7 @@ export default {
         const o = validateStart(body);
         // 公开使用要过人机验证。部署者令牌不加这一道。没配密钥的自建副本保持原样。
         if (!owner && env.TURNSTILE_SECRET && !(await humanOk(env, cookieVal(req, 'dp_pass'))) && !(await turnstileOk(env, body.turnstile, ip))) return json({ error: 'human check failed' }, 403);
-        if (!owner) {
+        if (!owner && o.script !== 'diag') {
           let q = { ok: true, left: null };
           try { q = await quota(env, ip, true); } catch (e) { /* DO hiccup must not lock everyone out */ }
           if (!q.ok) return json({ error: 'daily limit reached' }, 429);
