@@ -5,6 +5,7 @@
 import { connect } from 'edgeport/ssh';
 import { connect as tcpConnect } from 'cloudflare:sockets';
 import PAGE from './page.html';
+import { SHADOWROCKET_CONF } from './shadowrocket-conf.js';
 import { convertInput } from './convert.js';
 
 // Where the three scripts are downloaded from. Anyone deploying their own copy can point
@@ -515,7 +516,7 @@ export default {
     const json = (o, st = 200) => jsonL(LANG, o, st);
     if ((req.method === 'GET' || req.method === 'HEAD') && (p.startsWith('/v1/sub/compatible/') || p.startsWith('/s/'))) {
       const rest = p.startsWith('/v1/sub/compatible/') ? p.slice('/v1/sub/compatible/'.length) : p.slice(3);
-      const token = rest.split('/')[0].replace(/[^A-Za-z0-9_-]/g, '');
+      const token = (rest.split('/')[0] || '').replace(/\.conf$/i, '').replace(/[^A-Za-z0-9_-]/g, '');
       if (!token || !env.SUBS) return new Response('not found', { status: 404 });
       const data = await subLoad(env, token);
       if (!data) return new Response('not found', { status: 404 });
@@ -525,6 +526,13 @@ export default {
       }
       const target = (url.searchParams.get('target') || '').toLowerCase();
       const ua = (req.headers.get('user-agent') || '').toLowerCase();
+      // 小火箭规则 conf: /<token>/<name>.conf, /<token>.conf, ?target=conf | shadowrocket
+      if (/\.conf$/i.test(p) || target === 'conf' || target === 'shadowrocket') {
+        return new Response(req.method === 'HEAD' ? null : SHADOWROCKET_CONF, { headers: {
+          'content-type': 'text/plain; charset=utf-8', 'profile-update-interval': '24', 'cache-control': 'no-store',
+          'content-disposition': 'attachment; filename="unified.conf"',
+        } });
+      }
       let fmt = target;
       if (!['clash', 'singbox', 'sing-box', 'b64', 'base64', 'links'].includes(fmt)) {
         if (/clash|mihomo|stash|clashverge/.test(ua)) fmt = 'clash';
@@ -603,6 +611,7 @@ export default {
               clash: origin + subPath + '?target=clash',
               singbox: origin + subPath + '?target=singbox',
               b64: origin + subPath + '?target=b64',
+              conf: origin + subPath + '/Shadowrocket.conf',
             };
           }
           delete res.singboxNoUi;

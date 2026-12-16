@@ -58,6 +58,12 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 #logcard.expand #log{flex:1;min-height:0;max-height:none}
 #logcard.expand .res{max-height:28vh;overflow:auto}
 @media (max-width:640px){main{padding:12px}}
+
+.cvhrow{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-top:1px solid var(--bd)}
+.cvhrow:first-child{border-top:0}
+.cvhrow .m{font-size:12px;color:var(--mut)}
+.cvhrow .l{font-size:12px;color:var(--fg);word-break:break-all}
+.cvhrow .row{margin-top:4px}
 </style></head><body><div id="gate" class="hide"><div class="card"><b data-i="human">Human check</b><p class="sub" data-i="humanLead"></p><div id="tslot"></div></div></div><main>
 <div class="lang" id="lang">
 <button class="langbtn" id="langbtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Language">
@@ -112,7 +118,11 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 <div class="hint" id="cvsum"></div>
 <div class="hint" id="cvlist" style="white-space:pre-wrap"></div>
 <div class="hit" style="margin-top:8px"><div class="hk"><b data-i="cv_link">Subscription link</b><div class="hv"><button class="sec" id="cvlcp" data-i="copy">Copy</button></div></div><pre id="cvdlink" style="min-height:40px;max-height:90px"></pre></div>
-<div class="hit" style="margin-top:8px"><div class="hk"><b data-i="cv_fmt">Format-specific links</b></div><div class="hint" style="margin:4px 0 0" data-i="cv_fmt_hint"></div><div class="row" style="margin-top:8px"><button class="sec" id="cvfclash" data-i="cv_copy_clash">Copy Clash link</button><button class="sec" id="cvfsingbox" data-i="cv_copy_singbox">Copy sing-box link</button><button class="sec" id="cvfb64" data-i="cv_copy_b64">Copy base64 link</button></div><pre id="cvfmtlinks" style="min-height:60px;max-height:160px;margin-top:8px"></pre></div>
+<div class="hit" style="margin-top:8px"><div class="hk"><b data-i="cv_fmt">Format-specific links</b></div><div class="hint" style="margin:4px 0 0" data-i="cv_fmt_hint"></div><div class="row" style="margin-top:8px"><button class="sec" id="cvfclash" data-i="cv_copy_clash">Copy Clash link</button><button class="sec" id="cvfsingbox" data-i="cv_copy_singbox">Copy sing-box link</button><button class="sec" id="cvfconf" data-i="cv_copy_conf">Copy Shadowrocket conf link</button><button class="sec" id="cvfb64" data-i="cv_copy_b64">Copy base64 link</button></div><div class="hint" data-i="cv_conf_note"></div><pre id="cvfmtlinks" style="min-height:60px;max-height:160px;margin-top:8px"></pre></div>
+<div id="cvhist" class="hide" style="margin-top:14px">
+<div class="sec" data-i="cv_hist">Recent conversions (this browser)</div>
+<div id="cvhistlist"></div>
+</div>
 </div>
 </div>
 <div class="sec" id="actionsec" data-i="sec_actions">Run</div>
@@ -177,6 +187,7 @@ const I={
   cv_link:'Subscription link (paste into your client — format auto-detected)',
   cv_fmt:'Format-specific links',cv_fmt_hint:'The link above works for every client; or force a format with these:',
   cv_copy_clash:'Copy Clash link',cv_copy_singbox:'Copy sing-box link',cv_copy_b64:'Copy base64 link',
+  cv_copy_conf:'Copy Shadowrocket conf link',cv_conf_note:'Shadowrocket needs two links: nodes from the subscription link above, rules from this Shadowrocket conf link.',cv_hist:'Recent conversions (this browser)',cv_restore:'Restore',cv_del:'Delete',
   sec_service:'Service',sec_target:'SSH target',sec_options:'Options',sec_convert:'Convert subscription (no server needed)',sec_actions:'Run',
   diag_title:'Auto diagnosis (after failure)',diag_running:'diagnosing\u2026',diag_failed:'diagnosis failed: ',
   diagbtn:'Diagnose (read-only)',diagbtn_al:'Run a read-only server diagnostic',
@@ -228,6 +239,7 @@ const I={
   cv_link:'订阅链接（直接填进客户端，自动识别格式）',
   cv_fmt:'固定格式链接',cv_fmt_hint:'上面那条通用链接所有客户端都能用；需要强制格式就用这些：',
   cv_copy_clash:'复制 Clash 链接',cv_copy_singbox:'复制 sing-box 链接',cv_copy_b64:'复制原始节点链接（base64）',
+  cv_copy_conf:'复制小火箭配置链接',cv_conf_note:'小火箭要两条：节点用上面的订阅链接，规则用这条 Shadowrocket conf 链接。',cv_hist:'最近转换（本浏览器）',cv_restore:'恢复查看',cv_del:'删除',
   sec_service:'服务',sec_target:'SSH 目标',sec_options:'参数',sec_convert:'转换订阅（免服务器）',sec_actions:'执行',
   diag_title:'失败自动诊断',diag_running:'正在诊断\u2026',diag_failed:'诊断失败：',
   diagbtn:'诊断（只读）',diagbtn_al:'只读体检：检查端口/服务/证书/防火墙并给出修复建议',
@@ -266,6 +278,7 @@ function applyLang(){
  if($('script').value==='hy2'&&HY2V.user)renderHy2();
  renderJobs();
  if(CVLAST)renderCvSummary();
+ renderCvHist();
 }
 const qs=new URLSearchParams(location.search);
 let TOKEN=qs.get('t')||localStorage.getItem('dp-token')||'';
@@ -357,7 +370,7 @@ const sel=()=>{const s=$('script').value;const conv=s==='convert';
  if(conv)$('diagcard').classList.add('hide');
  $('f-convert').classList.toggle('hide',!conv);
  if(s==='hy2'){if(!HY2V.user)hy2Defaults();renderHy2()}};
-$('script').onchange=sel;sel();
+$('script').onchange=()=>{localStorage.setItem('dp-script',$('script').value);sel();};sel();
 let cur=null,running=false,buf='';
 const jobs=()=>JSON.parse(localStorage.getItem('dp-jobs')||'[]').filter(j=>j.expires>Date.now());
 const saveJob=j=>{const a=jobs().filter(x=>x.id!==j.id);a.unshift(j);localStorage.setItem('dp-jobs',JSON.stringify(a.slice(0,8)));renderJobs()};
@@ -463,16 +476,33 @@ $('cancel').onclick=async()=>{if(!cur)return;try{const r=await api('cancel',{tic
 function cvCopy(text,btn){if(!text)return;navigator.clipboard.writeText(text).then(()=>{const o=btn.textContent;btn.textContent=L('copied');setTimeout(()=>{btn.textContent=o},1200)})}
 function cvDownload(name,text){if(!text)return;const blob=new Blob([text],{type:'text/plain;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function renderCvSummary(){if(!CVLAST)return;const r=CVLAST;const ent=Object.entries(r.ignored||{}).filter(([k,v])=>v>0);let ign='';if(ent.length)ign=' '+L('cv_ign').replace('{x}',ent.map(([k,v])=>k+'×'+v).join(', '));$('cvsum').textContent=L('cv_sum').replace('{n}',r.count).replace('{v}',r.vless).replace('{h}',r.hy2)+ign;const nl=r.nodeList||[];$('cvlist').textContent=nl.length?nl.map((n,i)=>(i+1)+'. '+n.name+' ['+(n.type==='vless'?'VLESS':'HY2')+']').join('\n'):''}
+const CVH_KEY='dp-converts';
+const cvHist=()=>{try{return JSON.parse(localStorage.getItem(CVH_KEY)||'[]')}catch(e){return[]}};
+function showCvResult(r){const fl=r.formatLinks||r.fmt||{};CVBUF={link:r.link||'',clash:fl.clash||'',singbox:fl.singbox||'',b64:fl.b64||'',conf:fl.conf||''};CVLAST=r;
+ $('cvdlink').textContent=CVBUF.link;
+ $('cvfmtlinks').textContent=[['Clash',CVBUF.clash],['sing-box',CVBUF.singbox],['Shadowrocket',CVBUF.conf],['base64',CVBUF.b64]].filter(x=>x[1]).map(x=>x[0]+': '+x[1]).join('\n');
+ renderCvSummary();$('cvres').classList.remove('hide');}
+function saveCvHist(r){const ent={t:Date.now(),link:r.link,fmt:r.formatLinks||{},count:r.count,vless:r.vless,hy2:r.hy2,ignored:r.ignored||{},nodeList:r.nodeList||[]};const a=cvHist().filter(x=>x.link!==ent.link);a.unshift(ent);try{localStorage.setItem(CVH_KEY,JSON.stringify(a.slice(0,10)))}catch(e){}renderCvHist();}
+function renderCvHist(){const box=$('cvhist'),list=$('cvhistlist');if(!box||!list)return;const a=cvHist();box.classList.toggle('hide',!a.length);list.innerHTML='';
+ a.forEach(h=>{const row=document.createElement('div');row.className='cvhrow';
+  const m=document.createElement('div');m.className='m';m.textContent=new Date(h.t).toLocaleString(LANG==='zh'?'zh-CN':'en-US')+' · '+h.count+' nodes (VLESS '+h.vless+', HY2 '+h.hy2+')';
+  const l=document.createElement('div');l.className='l';l.textContent=h.link||'';
+  const br=document.createElement('div');br.className='row';
+  const b1=document.createElement('button');b1.className='sec';b1.style.cssText='padding:4px 10px;font-size:12px';b1.textContent=L('cv_restore');b1.onclick=()=>{showCvResult({...h,formatLinks:h.fmt});$('cvres').scrollIntoView({behavior:'smooth',block:'nearest'})};
+  const b2=document.createElement('button');b2.className='sec';b2.style.cssText='padding:4px 10px;font-size:12px';b2.textContent=L('copy');b2.onclick=()=>cvCopy(h.link,b2);
+  const b3=document.createElement('button');b3.className='sec';b3.style.cssText='padding:4px 10px;font-size:12px';b3.textContent=L('cv_del');b3.onclick=()=>{try{localStorage.setItem(CVH_KEY,JSON.stringify(cvHist().filter(x=>x.link!==h.link)))}catch(e){}renderCvHist()};
+  br.append(b1,b2,b3);row.append(m,l,br);list.appendChild(row);});}
+function restoreLastCv(){const a=cvHist();if(a.length){showCvResult({...a[0],formatLinks:a[0].fmt});}}
 async function doConvert(){if(running)return;const input=$('cvin').value;if(!input.trim()){$('cvst').textContent=L('cv_err_empty');return}
  $('cvgo').disabled=true;$('cvst').textContent=L('cv_working');$('cvres').classList.add('hide');CVLAST=null;
- try{const r=await api('convert',{input});const fl=r.formatLinks||{};CVBUF.link=r.link||'';CVBUF.clash=fl.clash||'';CVBUF.singbox=fl.singbox||'';CVBUF.b64=fl.b64||'';CVLAST=r;
-  $('cvdlink').textContent=CVBUF.link;$('cvfmtlinks').textContent=[['Clash',CVBUF.clash],['sing-box',CVBUF.singbox],['base64',CVBUF.b64]].filter(x=>x[1]).map(x=>x[0]+': '+x[1]).join('\n');
-  renderCvSummary();$('cvres').classList.remove('hide');$('cvst').textContent=''}
+ try{const r=await api('convert',{input});saveCvHist(r);showCvResult(r);$('cvst').textContent=''}
  catch(e){$('cvst').textContent=L('err')+e.message;if(/人机|human/i.test(e.message||''))mountGate()}
  $('cvgo').disabled=false}
 $('cvgo').onclick=doConvert;
 $('cvlcp').onclick=e=>cvCopy(CVBUF.link,e.target);
-$('cvfclash').onclick=e=>cvCopy(CVBUF.clash,e.target);$('cvfsingbox').onclick=e=>cvCopy(CVBUF.singbox,e.target);$('cvfb64').onclick=e=>cvCopy(CVBUF.b64,e.target);
+$('cvfclash').onclick=e=>cvCopy(CVBUF.clash,e.target);$('cvfsingbox').onclick=e=>cvCopy(CVBUF.singbox,e.target);$('cvfconf').onclick=e=>cvCopy(CVBUF.conf,e.target);$('cvfb64').onclick=e=>cvCopy(CVBUF.b64,e.target);
+try{const sv=localStorage.getItem('dp-script');if(sv&&$('script').querySelector('option[value="'+sv+'"]'))$('script').value=sv}catch(e){}
+sel();renderCvHist();if($('script').value==='convert')restoreLastCv();
 restoreLogin();
 applyLang();
 loadInfo();
