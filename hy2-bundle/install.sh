@@ -60,6 +60,29 @@ retry_cmd() {
     done
 }
 
+# DNS 兜底(2026-12-18): 新开机云镜像偶发 resolv.conf 只有 8.8.8.8/8.8.4.4 且解析超时 →
+# dnf 报 "Could not resolve host: mirrors.rockylinux.org" 直接退出。解析失败时临时补公共 DNS 再试。
+ensure_dns() {
+    local host="$1" i ns ok=0
+    for i in 1 2 3; do
+        if getent hosts "$host" >/dev/null 2>&1 || getent ahostsv4 "$host" >/dev/null 2>&1; then ok=1; break; fi
+        sleep 2
+    done
+    [ "$ok" = "1" ] && return 0
+    echo ">> DNS 解析 $host 失败, 临时补公共 DNS (223.5.5.5 / 119.29.29.29 / 1.1.1.1) 重试..."
+    for ns in 223.5.5.5 119.29.29.29 1.1.1.1; do
+        grep -qE "^[[:space:]]*nameserver[[:space:]]+${ns}([[:space:]]|$)" /etc/resolv.conf 2>/dev/null || echo "nameserver $ns" >> /etc/resolv.conf
+    done
+    for i in 1 2 3 4 5; do
+        if getent hosts "$host" >/dev/null 2>&1 || getent ahostsv4 "$host" >/dev/null 2>&1; then
+            echo ">> DNS 已恢复 (能解析 $host)"; return 0
+        fi
+        sleep 2
+    done
+    echo "!! DNS 仍解析不了 $host (检查 /etc/resolv.conf / 网络)" >&2
+    return 1
+}
+
 # 镜像上按架构放的静态程序。系统源没有、或者装起来很慢时用这个，不跟发行版走。
 fetch_url() {
     local url="$1" dest="$2" i=1
@@ -510,6 +533,7 @@ if [[ "$OS_FAMILY" == "debian" ]]; then
         shopt -u nullglob
     }
     relax_apt_sources
+    if [[ "$OS_ID" == "ubuntu" ]]; then ensure_dns archive.ubuntu.com || true; else ensure_dns deb.debian.org || true; fi
     APT_COMMON=(-qq -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
     if ! retry_cmd 3 apt-get update "${APT_COMMON[@]}"; then
         codename=$(. /etc/os-release 2>/dev/null; printf '%s' "${VERSION_CODENAME:-}")
@@ -546,9 +570,20 @@ if [[ "$OS_FAMILY" == "debian" ]]; then
 else
     disable_auto_update
     wait_pkg_lock 120 "/var/lib/dnf/*.lock"
+    ensure_dns mirrors.rockylinux.org || true
     # 首次 dnf 元数据下载慢, 预缓存(一次性代价, 之后安装快)
 echo -e "${GREEN}>> 首次刷新 dnf 仓库元数据 (视网速需 1-3 分钟, 请稍候)...${NC}"
-    timeout 300 dnf -y makecache >/dev/null 2>&1 || true
+    if ! retry_cmd 3 timeout 300 dnf -y makecache >/dev/null 2>&1; then
+        echo ">> dnf 元数据刷新失败, 补公共 DNS 后重试一次..."
+        for ns in 223.5.5.5 119.29.29.29 1.1.1.1; do
+            grep -qE "^[[:space:]]*nameserver[[:space:]]+${ns}([[:space:]]|$)" /etc/resolv.conf 2>/dev/null || echo "nameserver $ns" >> /etc/resolv.conf
+        done
+        if ! retry_cmd 3 timeout 300 dnf -y makecache; then
+            echo -e "${RED}[X] dnf 元数据刷新失败: 多为 DNS 解析失败/网络不通/软件源不可用${NC}" >&2
+            echo "    检查: cat /etc/resolv.conf; getent hosts mirrors.rockylinux.org; 然后重跑本脚本" >&2
+            exit 1
+        fi
+    fi
     retry_cmd 3 dnf install -y epel-release
     # EL9 启用 CRB 以满足部分 EPEL 包依赖(config-manager 缺失时忽略)
     dnf config-manager --set-enabled crb 2>/dev/null || true

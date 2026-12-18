@@ -31,7 +31,7 @@ fi
 if have timedatectl; then
   TSYNC=$(timedatectl show -p NTPSynchronized --value 2>/dev/null)
   if [ "$TSYNC" = "no" ]; then
-    warn "系统时间未同步 (timedatectl NTPSynchronized=no)"
+    bad "系统时间未同步 (timedatectl NTPSynchronized=no)"
     addfix "时间不同步会导致 TLS/Reality 失败: systemctl enable --now chronyd || systemctl enable --now systemd-timesyncd"
   else
     info "时间同步: ${TSYNC:-unknown}"
@@ -50,6 +50,35 @@ if have curl; then
   fi
 else
   bad "缺少 curl"; addfix "安装 curl: (dnf install -y curl || apt-get install -y curl)"
+fi
+
+# ---------- 2.5 DNS 解析 ----------
+echo ""
+echo "== DNS 解析 =="
+if [ -r /etc/resolv.conf ]; then
+  NS_LIST=$(grep -E '^[[:space:]]*nameserver' /etc/resolv.conf | awk '{print $2}' | tr '\n' ' ')
+  info "resolv.conf nameserver: ${NS_LIST:-无}"
+fi
+DNS_DOMAINS="mirror.notebase.cn"
+if [ -r /etc/os-release ]; then
+  . /etc/os-release 2>/dev/null
+  case "${ID:-}" in
+    rocky|rhel|almalinux|centos|ol|fedora) DNS_DOMAINS="$DNS_DOMAINS mirrors.rockylinux.org" ;;
+    ubuntu) DNS_DOMAINS="$DNS_DOMAINS archive.ubuntu.com" ;;
+    debian) DNS_DOMAINS="$DNS_DOMAINS deb.debian.org" ;;
+  esac
+fi
+DNS_FAIL=""
+for d in $DNS_DOMAINS; do
+  if getent hosts "$d" >/dev/null 2>&1 || getent ahostsv4 "$d" >/dev/null 2>&1; then
+    ok "DNS 解析正常: $d"
+  else
+    bad "DNS 解析失败: $d"
+    DNS_FAIL="$DNS_FAIL $d"
+  fi
+done
+if [ -n "$DNS_FAIL" ]; then
+  addfix "修 DNS: 在 /etc/resolv.conf 加 nameserver 223.5.5.5 / 119.29.29.29 / 1.1.1.1 (或 systemctl restart NetworkManager), 重试 getent hosts<域名>"
 fi
 
 # ---------- 3. 端口占用 ----------
@@ -114,7 +143,9 @@ fi
 if have firewall-cmd && systemctl is-active --quiet firewalld 2>/dev/null; then
   info "firewalld 已启用:"
   firewall-cmd --list-all 2>/dev/null | grep -E "^(ports|services|forward-ports)" | sed 's/^/  /' | head -8
-  firewall-cmd --list-all 2>/dev/null | grep -q "80/tcp" || warn "firewalld 可能未放行 80/tcp"
+  if have nginx; then
+    firewall-cmd --list-all 2>/dev/null | grep -q "80/tcp" || warn "firewalld 可能未放行 80/tcp"
+  fi
 fi
 if have getenforce; then
   SE=$(getenforce 2>/dev/null)
@@ -239,6 +270,33 @@ if [ -d /opt/subconverter ]; then
 else
   info "未安装 /opt/subconverter"
 fi
+
+# ---------- 最近面板任务日志线索 ----------
+echo ""
+echo "== 最近任务日志线索 =="
+CLUE_FOUND=0
+for logf in $(ls -dt /tmp/dp-*/log 2>/dev/null | head -8); do
+  [ -f "$logf" ] || continue
+  grep -q '只读诊断\|read-only diagnosis' "$logf" 2>/dev/null && continue
+  CLUE=$(grep -aE "Could not resolve host|Couldn't resolve|Temporary failure in name resolution|Failed to download metadata|Curl error|Connection (refused|timed out)|No route to host|Network is unreachable|\[X\]|错误|失败" "$logf" 2>/dev/null | tail -5)
+  if [ -n "$CLUE" ]; then
+    CLUE_FOUND=1
+    info "最近一次失败任务 ($logf) 的报错:"
+    printf '%s\n' "$CLUE" | sed 's/^/  /'
+    if printf '%s' "$CLUE" | grep -qiE "resolve|name resolution"; then
+      bad "最近任务失败原因: DNS 解析失败 (Could not resolve host)"
+      addfix "修 DNS 后重跑: 在 /etc/resolv.conf 加 nameserver 223.5.5.5 / 119.29.29.29 / 1.1.1.1; 或 systemctl restart NetworkManager; 验证 getent hosts<域名>"
+    elif printf '%s' "$CLUE" | grep -qiE "Failed to download metadata|Curl error"; then
+      bad "最近任务失败原因: 软件源访问失败 (dnf/apt 拉元数据失败)"
+      addfix "检查 DNS 与网络可达性; 稍后重跑脚本 (脚本已带 DNS 兜底重试)"
+    elif printf '%s' "$CLUE" | grep -qiE "Timeout|timed out"; then
+      bad "最近任务失败原因: 网络超时"
+      addfix "检查本机出网/云安全组/DNS 后重跑"
+    fi
+  fi
+  break
+done
+[ "$CLUE_FOUND" = "0" ] && info "没有找到失败任务日志线索"
 
 # ---------- 结论 ----------
 echo ""
