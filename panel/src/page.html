@@ -64,6 +64,7 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 .cvhrow .m{font-size:12px;color:var(--mut)}
 .cvhrow .l{font-size:12px;color:var(--fg);word-break:break-all}
 .cvhrow .row{margin-top:4px}
+.foot{margin:22px 0 8px;padding-top:12px;border-top:1px solid var(--bd);color:var(--mut);font-size:12px;line-height:1.7}.foot a{color:var(--acc);text-decoration:none}.foot a:hover{text-decoration:underline}
 </style></head><body><div id="gate" class="hide"><div class="card"><b data-i="human">Human check</b><p class="sub" data-i="humanLead"></p><div id="tslot"></div></div></div><main>
 <div class="lang" id="lang">
 <button class="langbtn" id="langbtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Language">
@@ -136,6 +137,7 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 <pre id="log"></pre></div>
 <div class="card diag hide" id="diagcard"><div class="sec first" data-i="diag_title">Auto diagnosis (after failure)</div><pre id="diagout" style="min-height:80px;max-height:45vh"></pre></div>
 <div class="card jobs hide" id="jobscard"><b data-i="recent">Recent jobs (this browser)</b><div id="jobs"></div></div>
+<footer class="foot"><span data-i="oss">Code and the deployment process are fully open source.</span></footer>
 </main>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async></script>
 <script>const TURNSTILE_SITEKEY="__TURNSTILE_SITEKEY__";</script>
@@ -192,6 +194,7 @@ const I={
   diag_title:'Auto diagnosis (after failure)',diag_running:'diagnosing\u2026',diag_failed:'diagnosis failed: ',
   diagbtn:'Diagnose (read-only)',diagbtn_al:'Run a read-only server diagnostic',
   logexp:'Enlarge output',logexp_off:'Shrink output',
+  oss:'Code and the deployment process are fully open source: <a href="https://github.com/kottregrossmeyer-lab/one-click-vps-deploy" target="_blank" rel="noopener">kottregrossmeyer-lab/one-click-vps-deploy</a>. Passwords are stored in your browser only (encrypted localStorage ticket); nothing is kept on the server.',
   langLabel:'Language'
  },
  zh:{
@@ -244,6 +247,7 @@ const I={
   diag_title:'失败自动诊断',diag_running:'正在诊断\u2026',diag_failed:'诊断失败：',
   diagbtn:'诊断（只读）',diagbtn_al:'只读体检：检查端口/服务/证书/防火墙并给出修复建议',
   logexp:'放大输出框',logexp_off:'还原输出框',
+  oss:'代码及部署过程全部开源：<a href="https://github.com/kottregrossmeyer-lab/one-click-vps-deploy" target="_blank" rel="noopener">kottregrossmeyer-lab/one-click-vps-deploy</a>。密码仅保存在浏览器中（localStorage 加密凭证），服务端不保存。',
   langLabel:'语言'
  }
 };
