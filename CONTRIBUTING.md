@@ -1,41 +1,41 @@
 # Contributing
 
-仓库里是三个互相独立的一键脚本:
+This repository contains three independent one-click scripts:
 
-- `subconverter/` — 订阅转换服务(纯 Python + nginx)
-- `hy2-bundle/` — VPS 节点一键部署(sing-box,Hysteria2 / VLESS+Reality)
-- `nexus.sh` — PVE 建机脚本
+- `subconverter/` — subscription conversion service (pure Python + nginx)
+- `hy2-bundle/` — one-click VPS node deployment (sing-box, Hysteria2 / VLESS+Reality)
+- `nexus.sh` — PVE VM creation script
 
-## 流程
+## Workflow
 
-标准 GitHub 流程:fork → 改 → pull request。
+Standard GitHub flow: fork → change → pull request.
 
-1. fork 到你自己名下
-2. 建分支,改完推到你的 fork
-3. 对上游发 PR,说明改了什么、为什么改、怎么验证的
+1. Fork the repository to your own account.
+2. Create a branch, make your changes, and push them to your fork.
+3. Open a PR against upstream explaining what changed, why, and how you verified it.
 
-PR 会自动跑语法检查和密钥扫描(`.github/workflows/ci.yml`),不过关不会合并。
+PRs run syntax checks and secret scanning (`.github/workflows/ci.yml`) automatically and will not merge if they fail.
 
-## 铁律:别把密钥交进来
+## Hard rule: never commit secrets
 
-这是公开仓库。脚本里所有密码、私钥、证书都必须在部署时现场生成。下面这些文件一律禁止提交,CI 也会拦:
+This is a public repository. Every password, private key, and certificate must be generated on the target at deploy time. The following files must never be committed, and CI will block them:
 
 - `*.pem` `*.key` `*.crt` `*.p12` `*.pfx`
-- `.env` 及一切环境变量文件
-- `id_ed25519*`、`authorized_keys` 等 SSH 私钥/授权文件
+- `.env` and any environment-variable files
+- `id_ed25519*`, `authorized_keys`, and other SSH private keys / authorization files
 
-## 怎么验证
+## How to verify
 
-改完脚本最好在干净系统上跑过再发 PR:
+Before opening a PR, test on a clean system:
 
-- bash:`bash -n <script>` 过语法;脚本要在 Debian 12 / Ubuntu 22.04+ / Rocky 9 / Alma 9 至少一个上实测安装通过
-- 订阅转换:`python3 -m py_compile subconverter/server.py`,生成的 sing-box 配置过 `sing-box check`
-- 节点脚本:在全新 VPS 上实测一遍,Hysteria2 和 VLESS+Reality 两种协议都装
-- 改过任何 URL / 下载地址,全仓库 grep 一遍,别留死链和旧域名
+- Bash: run `bash -n <script>` for syntax; the script must install successfully on at least one of Debian 12 / Ubuntu 22.04+ / Rocky 9 / Alma 9.
+- Subscription conversion: `python3 -m py_compile subconverter/server.py`; the generated sing-box config must pass `sing-box check`.
+- Node script: run it on a fresh VPS and install both Hysteria2 and VLESS+Reality.
+- If you changed any URL or download address, grep the whole repository for stale links and old domains.
 
-## 风格
+## Style
 
-- bash 别滥用 `set -e`,交互式提示用纯 ASCII(防终端乱码)
-- 脚本自包含,不依赖非标准外部工具;Python 只用标准库
-- 中文提示,英文代码
-- 别为改而改;发 PR 前想清楚是不是真解决了问题
+- Do not overuse `set -e` in bash; keep interactive prompts plain ASCII to avoid terminal mojibake.
+- Keep scripts self-contained and free of non-standard external tools; Python must use the standard library only.
+- Chinese prompts, English code.
+- Do not change things for the sake of changing them; make sure a PR actually solves the problem.

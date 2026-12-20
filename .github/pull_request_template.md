@@ -1,17 +1,17 @@
-## 改了什么
+## What changed
 
-<!-- 一句话说清楚 -->
+<!-- One sentence. -->
 
-## 为什么改
+## Why
 
-<!-- 背景 / 解决的问题 -->
+<!-- Background and the problem this solves. -->
 
-## 怎么验证的
+## How it was verified
 
-<!-- 什么系统、跑了哪些命令、结果 -->
+<!-- Which system, which commands, and what result. -->
 
-## 检查清单
+## Checklist
 
-- [ ] 没有提交任何密钥 / 证书 / `.env` 文件
-- [ ] bash 脚本过 `bash -n`
-- [ ] 改过的脚本在干净系统上实测过
+- [ ] No keys, certificates, or `.env` files
+- [ ] Bash scripts pass `bash -n`
+- [ ] Changed scripts were tested on a clean system

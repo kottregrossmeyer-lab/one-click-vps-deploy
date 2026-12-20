@@ -1,107 +1,107 @@
-# one-click-vps-deploy — sing-box / Hysteria2 / VLESS+Reality 一键部署全家桶
+# one-click-vps-deploy — sing-box / Hysteria2 / VLESS+Reality deployment toolkit
 
-> 一套开箱即用的一键脚本：VPS 节点部署、订阅转换服务、PVE 虚拟机创建，外加一个网页面板。零依赖、多发行版、所有凭据部署时现场生成，仓库不含任何密钥。
+> Three scripts and a web panel for running a self-hosted proxy stack: VPS node deployment, subscription conversion, PVE VM creation, and a browser panel. No dependencies beyond the target's own tools. Works on the listed distros. Every credential is generated on the target at deploy time; the repository contains no keys.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![ci](https://github.com/kottregrossmeyer-lab/one-click-vps-deploy/actions/workflows/ci.yml/badge.svg)](https://github.com/kottregrossmeyer-lab/one-click-vps-deploy/actions/workflows/ci.yml)
 
-## 简介
+## What's inside
 
-三个互为配套的一键部署脚本，覆盖代理节点自建的完整链路：
+The repository has three scripts and a web panel:
 
-| # | 脚本 | 用途 |
-|---|------|------|
-| 1 | `subconverter/setup.sh` | 订阅转换服务（sing-box / Clash / v2rayN） |
-| 2 | `hy2-bundle/hy2.sh` | VPS 节点一键部署（Hysteria2 / VLESS+Reality） |
-| 3 | `nexus.sh` | PVE 虚拟机一键创建 |
-| 4 | `panel/` | 网页版：浏览器里连 VPS 跑仓库里的脚本（Cloudflare Worker，无需本地环境） |
+| # | Script | Purpose |
+|---|--------|---------|
+| 1 | `subconverter/setup.sh` | Subscription conversion service (sing-box / Clash / v2rayN) |
+| 2 | `hy2-bundle/hy2.sh` | One-click VPS node deployment (Hysteria2 / VLESS+Reality) |
+| 3 | `nexus.sh` | One-click PVE virtual machine creation |
+| 4 | `panel/` | Web UI: connect to a VPS from the browser and run the scripts in this repository (Cloudflare Worker, no local environment required) |
 
-支持系统：Debian 12/13、Ubuntu 20.04–24.04、RHEL 9 / Rocky 9 / AlmaLinux 9（amd64 / arm64）。
+Supported systems: Debian 12/13, Ubuntu 20.04–24.04, RHEL 9 / Rocky 9 / AlmaLinux 9 (amd64 / arm64).
 
 ---
 
-## ① 订阅转换服务（subconverter）
+## 1. Subscription conversion (subconverter)
 
-把 VLESS / Hysteria2 节点链接转换成各客户端可用的订阅配置，按客户端 User-Agent 自动返回：
+Converts VLESS / Hysteria2 node links into subscription configs for common clients and returns the right format based on the client User-Agent:
 
-- **sing-box**（JSON）/ **Clash / Mihomo**（YAML）/ **v2rayN**（Base64）/ **Shadowrocket 规则配置**
-- 菜单式节点选择：仅 VLESS / 仅 HY2 / 双节点 / **自动检测**（读 `/etc/sing-box/config.json`）
-- Hysteria2 **端口跳跃**支持（如 `20000-30000`），自动生成 `hop_interval`
-- **两种分流可选**：默认「域名硬编码表」；链接后加 `?mode=rules` 即切换「规则集模式」（域名分流交给自托管规则集，跟随上游自动更新，本地不写死域名）
-- HTTP + HTTPS 双端点；真证书（certbot 自动申请）/ 自签证书双模式
-- Python 零依赖（系统自带 python3 + nginx），无需 Node.js
-- 支持命令行直接传节点链接跳过交互菜单
-- 部署完成自动打印：订阅链接、`?mode=rules` 链接、小火箭规则配置链接（**探测不到就静默不打印**，不会影响部署）
+- **sing-box** (JSON) / **Clash / Mihomo** (YAML) / **v2rayN** (Base64) / **Shadowrocket rule config**
+- Menu-based node selection: VLESS only / HY2 only / both / **auto-detect** (reads `/etc/sing-box/config.json`)
+- Hysteria2 **port hopping** support (e.g. `20000-30000`) with automatic `hop_interval`
+- **Two routing modes**: the default hard-coded domain table, or append `?mode=rules` to use the rule-set mode (domain routing is delegated to a self-hosted rule set that follows upstream updates; no local hard-coded domain list)
+- HTTP + HTTPS endpoints; real certificate (certbot) or self-signed certificate
+- Zero Python dependencies (system python3 + nginx); no Node.js required
+- Pass node links on the command line to skip the interactive menu
+- On completion it prints the subscription URL, the `?mode=rules` URL, and the Shadowrocket rule-config URL (**it stays silent if detection fails**, so deployment is not affected)
 
 ```bash
 curl -fsSL -o /tmp/setup.sh https://mirror.notebase.cn/download/setup.sh && sudo bash /tmp/setup.sh
-# root 直登的机器（没装 sudo 的精简镜像/容器）不用 sudo：去掉末尾的 sudo 直接跑即可，
-# 脚本会自己判断权限；既不是 root 又没有 sudo 时它会明确提示你用 su - 切过去。
+# On images/containers without sudo and where you are already root, drop the trailing sudo:
+# the script checks its own privileges and tells you to use `su -` if neither root nor sudo is available.
 ```
 
-### 客户端怎么用（含 Shadowrocket / 小火箭）
+### Client usage (including Shadowrocket)
 
-部署完会打印一个**随机路径**的订阅地址（防扫描），下面用 `<订阅>` 代指它：
+After deployment the script prints a subscription URL with a **random path** (to resist scanning). Below, `<sub>` refers to that URL:
 
-| 客户端 | 用哪条 | 说明 |
-|--------|--------|------|
-| sing-box / SFI / SFA / SFM | `<订阅>` | 按 UA 自动返回 JSON；`&router=1` 出路由器版（auto_redirect；⚠️ 不再写 `stack`——官方 1.15 弃用、1.17 移除） |
-| Clash / Mihomo / Stash / Clash Verge | `<订阅>` | 按 UA 自动返回 YAML |
-| v2rayN 等通用客户端 | `<订阅>` | 返回 Base64 订阅（VLESS + Hysteria2） |
-| **小火箭 · 节点订阅** | `<订阅>` | **必须用这条导入节点**：Hysteria2 只能走 URI 订阅（conf 的节点行表达不了端口跳跃/认证语义） |
-| **小火箭 · 规则配置** | `<订阅>?target=conf` | 规则配置（去注释干净版）；`&raw=1` 拿带注释的原版 |
+| Client | Which URL | Notes |
+|--------|-----------|-------|
+| sing-box / SFI / SFA / SFM | `<sub>` | Returns JSON based on UA; append `&router=1` for the router build (`auto_redirect`; do not add `stack`, which was deprecated in sing-box 1.15 and removed in 1.17) |
+| Clash / Mihomo / Stash / Clash Verge | `<sub>` | Returns YAML based on UA |
+| v2rayN and other generic clients | `<sub>` | Returns a Base64 subscription (VLESS + Hysteria2) |
+| **Shadowrocket · node subscription** | `<sub>` | **Use this one to import nodes**: Hysteria2 must be imported as a URI subscription (the `.conf` node line cannot express port hopping or authentication semantics) |
+| **Shadowrocket · rule config** | `<sub>?target=conf` | Rule config (comment-free version); add `&raw=1` for the original with comments |
 
-**小火箭的正确用法 = 两条链接**：节点订阅用 `<订阅>`，规则配置用 `<订阅>?target=conf`。
-（小火箭用 URL 最后一段当配置名，两条分开导入、互不影响；不要拿 conf 当节点订阅用。）
+**Correct Shadowrocket setup = two URLs**: the node subscription uses `<sub>`, the rule config uses `<sub>?target=conf`.
+(Shadowrocket uses the last URL segment as the config name; import the two separately so they do not overwrite each other. Do not use the `.conf` URL as a node subscription.)
 
-**想要规则集版分流**：把上面两条里的 `<订阅>` 换成 `<订阅>?mode=rules` 即可，节点完全一样，只是分流规则来自规则集。
+**To use rule-set routing**: replace `<sub>` in both URLs with `<sub>?mode=rules`. The nodes are identical; only the routing rules come from the rule set.
 
-**IPv6 默认是关的**：一键部署出来的节点默认不带 IPv6 地址，所以配置里把 v6 关死了（DNS 里 AAAA 一律回空 + 路由里 v6 整段拒 + `dns.strategy: ipv4_only`，Clash 侧 `ipv6: false`）—— 不关的话客户端会解析到真 v6 地址、绕开隧道直连，表现就是「能连上但打不开」。**节点是双栈（域名有 AAAA）就加 `?v6=on` 打开**，sing-box 与 Clash 一起生效。
+**IPv6 is off by default**: the deployed node has no IPv6 address, so the generated config disables v6 (DNS returns empty AAAA, the v6 route is rejected, `dns.strategy: ipv4_only`, and Clash gets `ipv6: false`). If v6 is left enabled, clients can resolve real v6 addresses and bypass the tunnel, which looks like "connected but nothing loads". **If your node is dual-stack (the domain has AAAA records), append `?v6=on`**; it applies to both sing-box and Clash.
 
-**路由器上跑 sing-box（OpenWrt / iStoreOS / 软路由）要在订阅地址后面加 `&router=1`**：路由器版就是在 tun 入站里多一行 `"auto_redirect": true`（其余逐字节相同），作用是把 LAN 里其它设备的流量也自动重定向进 tun —— 不加的话只有路由器自己走代理，下面的电脑手机还是直连。
+**Running sing-box on a router (OpenWrt / iStoreOS / soft router) requires `&router=1`**: the router build adds `"auto_redirect": true` to the tun inbound (everything else is byte-for-byte identical), which redirects traffic from other LAN devices into the tun. Without it, only the router itself uses the proxy.
 
-> 手工改配置的话，记得自己给 `inbounds[].tun` 加这一行：`"auto_redirect": true`。
-> ⚠️ 同时**不要写 `stack` 字段** —— 官方从 1.15 起弃用、1.17 移除，写到 1.17 直接起不来；`auto_redirect` 只要求 Linux + `auto_route`，不依赖 `stack`。
-> ⚠️ `dns_address` 这类 Listable 字段单项时官方会序列化成**标量**（`"dns_address": "172.19.0.2"`，不是数组），自己手写时注意，跟官方 `sing-box format` 的输出对齐最稳。
+> If you edit the config by hand, add this line to `inbounds[].tun`: `"auto_redirect": true`.
+> Do **not** add a `stack` field. It was deprecated in 1.15 and removed in 1.17; a config with it will not start on 1.17. `auto_redirect` only requires Linux + `auto_route`, not `stack`.
+> Listable fields such as `dns_address` are serialized as a scalar when they have a single item (`"dns_address": "172.19.0.2"`, not an array). When editing by hand, align with the output of `sing-box format`.
 
-## ② VPS 节点一键部署（hy2.sh）
+## 2. VPS node deployment (hy2.sh)
 
-在全新 VPS 上部署 sing-box 节点，交互式选择协议：
+Deploys a sing-box node on a fresh VPS with an interactive protocol choice:
 
-- **Hysteria2**（UDP + 端口跳跃）或 **VLESS + Reality**（TCP，免证书）
-- 证书：IP 直连自签（免申请）/ 域名自动 Let's Encrypt（DNS 预检 + certbot）
-- SSH 加固：禁用 root 密码登录 / 可选公钥注入
-- 部署完自动生成分享链接，可一键导入订阅转换服务
-- 自动加 1G swap 防小内存 OOM
-- 支持 Debian / Ubuntu / Rocky / AlmaLinux，amd64 / arm64
+- **Hysteria2** (UDP + port hopping) or **VLESS + Reality** (TCP, no certificate)
+- Certificate: self-signed for direct IP access (no application), or automatic Let's Encrypt for a domain (DNS pre-check + certbot)
+- SSH hardening: disable root password login / optional public-key injection
+- Generates a share link on completion; import it into the subscription conversion service in one step
+- Adds 1 GB of swap automatically to prevent OOM on small VPS instances
+- Supports Debian / Ubuntu / Rocky / AlmaLinux, amd64 / arm64
 
 ```bash
 curl -fsSL -o /tmp/hy2.sh https://mirror.notebase.cn/bundle/hy2.sh && sudo bash /tmp/hy2.sh
 ```
 
-## ③ PVE 虚拟机一键创建（nexus.sh）
+## 3. PVE VM creation (nexus.sh)
 
-在 PVE 宿主机上创建新虚拟机（QEMU/KVM）：
+Creates a new virtual machine (QEMU/KVM) on a PVE host:
 
-- 自动识别镜像系统（Debian / RedHat 系）并配置软件源
-- 交互式选择网络桥、静态 IP / DHCP
-- 自动设置 root 密码、创建 sudo / wheel 用户、可选注入 SSH 公钥
-- 系统盘只扩容不缩小，支持多发行版
+- Detects the image OS (Debian / RedHat family) and configures package repositories
+- Interactive choice of network bridge, static IP / DHCP
+- Sets the root password, creates a sudo / wheel user, optional SSH public-key injection
+- Grows the system disk only (never shrinks); supports multiple distributions
 
 ```bash
 curl -fsSL -o /tmp/nexus.sh https://mirror.notebase.cn/download/nexus.sh && sudo bash /tmp/nexus.sh
 ```
 
-## ④ 网页面板（panel/）
+## 4. Web panel (panel/)
 
-不想开终端、或者人在手机上：打开 <https://deploy.notebase.cn>，填 IP / 端口 / 账号（或私钥），选一个脚本点运行，日志实时回来，最后把订阅链接一条条挑出来、标明用途、一键复制。
+If you do not want a terminal, or you are on a phone: open <https://deploy.notebase.cn>, enter the IP / port / account (or a private key), choose a script and run it. Logs stream back live, and the panel extracts the subscription URLs, labels their purpose, and lets you copy them.
 
-- 跑在 Cloudflare Workers 上，**不用在本机装任何东西**，手机浏览器也能用
-- 只跑上面那两个脚本（节点部署 / 订阅转换），脚本地址在服务端写死；面板不能执行任意命令
-- 密码只用一次、不落库；刷新后要继续看日志靠一个 AES-GCM 加密的 6 小时票据，存在你自己浏览器里
-- 公开实例每个 IP 每天 5 次（可自己部署一份，额度/令牌都可在 `wrangler.toml` 里改）
+- Runs on Cloudflare Workers; **nothing needs to be installed locally**, and it works in a mobile browser
+- Only runs the two scripts above (node deployment / subscription conversion); the script URLs are fixed on the server, and the panel cannot execute arbitrary commands
+- Passwords are used once and never stored; after a refresh a 6-hour AES-GCM ticket in your own browser keeps the log view alive
+- The public instance allows 5 runs per IP per day (self-host it to change quotas/tokens in `wrangler.toml`)
 
-自己部署：
+Self-host:
 
 ```bash
 cd panel
@@ -110,19 +110,19 @@ npx wrangler deploy
 npx wrangler secret put TICKET_KEY         # openssl rand -hex 32
 ```
 
-细节（公开/私有模式、额度、自定义域名、限制）见 [panel/README.md](panel/README.md)。
+For details (public/private mode, quotas, custom domain, limitations), see [panel/README.md](panel/README.md).
 
-## 🔒 安全说明
+## Security notes
 
-- **本仓库不含任何密钥 / 密码 / 凭证**。所有密码、节点口令、证书均在部署时于目标机器上现场生成（`openssl rand` / `certbot`）。
-- 脚本引用的 `mirror.notebase.cn` 为公开分发点，无需鉴权。
-- 注意：Let's Encrypt 单 IP 7 天内最多签发 5 张证书，反复重装测试会触发限速（脚本会自动回退自签）。
-- 建议：使用任何一键脚本前先通读源码——这正是开源的意义。
+- **This repository contains no keys, passwords, or credentials.** All passwords, node secrets, and certificates are generated on the target at deploy time (`openssl rand` / `certbot`).
+- `mirror.notebase.cn` is a public distribution endpoint and requires no authentication.
+- Note: Let's Encrypt limits issuance to 5 certificates per IP per 7 days; repeated reinstall tests can hit the rate limit (the script falls back to a self-signed certificate).
+- Read the source before you run any one-click script.
 
-## 贡献
+## Contributing
 
-想提功能或修 bug，先看 [CONTRIBUTING.md](CONTRIBUTING.md)。标准 fork + pull request 流程，PR 会自动跑语法检查和密钥扫描（`.github/workflows/ci.yml`），通过才合并。
+For feature requests or bug fixes, read [CONTRIBUTING.md](CONTRIBUTING.md) first. Use the standard fork + pull request flow; PRs run syntax checks and secret scanning (`.github/workflows/ci.yml`) and must pass before merging.
 
-## 📜 License
+## License
 
 [MIT](LICENSE) © 2026 kottregrossmeyer-lab
