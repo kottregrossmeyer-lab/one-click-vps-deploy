@@ -1175,7 +1175,7 @@ else
     [ "$pad" -lt 0 ] && pad=0
 
     SECONDS=0
-    MAX_WAIT=70
+    MAX_WAIT=180
     SPIN=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
     si=0
     FINAL_IP=""
@@ -1212,7 +1212,7 @@ else
 
     box_top
     if [ -z "$FINAL_IP" ]; then
-        box_line "${C_YELLOW}[!] 未能自动获取到 IP 地址${C_RESET}"
+        box_line "${C_YELLOW}[!] 未能自动获取到 IP 地址（首次启动做 SELinux relabel 可能要 1-2 分钟）${C_RESET}"
         if [ "$IS_DEBIAN_QCOW" -eq 1 ] || [ "$IS_RHEL_QCOW" -eq 1 ] || [ "$IS_UBUNTU_QCOW" -eq 1 ]; then
             box_line "${C_YELLOW}  请稍等片刻，然后按以下步骤手动获取：${C_RESET}"
             box_line "${C_BRIGHT_BLUE}  1. 查看登录密码: cat /var/log/vm${VMID}-credentials.txt${C_RESET}"
