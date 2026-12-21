@@ -202,8 +202,15 @@ box_input() {
 }
 
 ISO_DIR="/var/lib/vz/template/iso"
-STORAGE="vm-storage"
-DATA_STORAGE="vm-storage"
+# 自动探测镜像存储：优先 vm-storage（老宿主），否则取第一个 active 的 images 存储（新宿主默认 local）
+STORAGE=""
+if pvesm status -content images 2>/dev/null | awk 'NR>1 {print $1}' | grep -qx 'vm-storage'; then
+    STORAGE="vm-storage"
+else
+    STORAGE=$(pvesm status -content images 2>/dev/null | awk 'NR>1 && $3=="active" {print $1; exit}' || true)
+fi
+[ -n "$STORAGE" ] || STORAGE="local"
+DATA_STORAGE="$STORAGE"
 
 logo_lines=(
     "${C_BRIGHT_RED}███╗   ██╗${C_BRIGHT_GREEN}███████╗${C_BRIGHT_YELLOW}██╗  ██╗${C_BRIGHT_MAGENTA}██║   ██║${C_BRIGHT_CYAN}███████╗${C_RESET}"
