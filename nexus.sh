@@ -253,6 +253,8 @@ box_line "  ${C_BRIGHT_GREEN}[+]${C_RESET} Debian 12 · Debian 13"
 box_line "  ${C_BRIGHT_GREEN}[+]${C_RESET} Ubuntu 22.04 · Ubuntu 24.04"
 box_line "  ${C_BRIGHT_GREEN}[+]${C_RESET} Rocky 9 · AlmaLinux 9 · CentOS Stream 9"
 box_line "  ${C_YELLOW}[-]${C_RESET} 其他 Linux (基础环境预置DHCP,系统配置需通过串口手动完成)"
+box_line "  ${C_YELLOW}[!]${C_RESET} 仅 qcow2 云镜像支持离线注入(主机名/静态IP/换源/装软件)"
+box_line "  ${C_YELLOW}[!]${C_RESET} .iso 安装盘 / .img / 其他镜像只建机启动，不注入，需手动装"
 box_line "  ${C_DIM}已验证环境: Proxmox Virtual Environment 8.4.19 · 内核 6.8.12-28-pve${C_RESET}"
 box_bottom
 
