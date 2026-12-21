@@ -6,6 +6,7 @@ mkdir -p "$LOG_DIR" 2>/dev/null || LOG_DIR="/tmp"
 LOG_FILE="${LOG_DIR}/vm-create-$(date +%Y%m%d-%H%M%S).log"
 CRED_FILE=""
 NORMAL_EXIT=0
+FAIL_REASON=""
 DNS_FIX_SCRIPT=""
 DNS_FIX_SVC=""
 
@@ -29,6 +30,9 @@ cleanup_screen() {
     tput rmcup 2>/dev/null || printf '\033[?1049l'
     rm -f /tmp/mod_*.qcow2 2>/dev/null
     if [[ $NORMAL_EXIT -ne 1 ]]; then
+        if [[ -n "$FAIL_REASON" ]]; then
+            echo -e "\n\033[1;31m失败原因: ${FAIL_REASON}\033[0m"
+        fi
         echo -e "\n\033[1;33mScript did not complete normally. Check the log file for details:\033[0m"
         echo "   Log file: $LOG_FILE"
         if [[ -n "$CRED_FILE" && -f "$CRED_FILE" ]]; then
@@ -267,6 +271,18 @@ else
     box_bottom
 fi
 
+if ! ip -o link show type bridge 2>/dev/null | awk -F'[ :]+' '{print $2}' | grep -q '^vmbr'; then
+    box_top
+    box_line "${C_BRIGHT_RED}步骤 0${C_BRIGHT_CYAN} · 环境检查${C_RESET}"
+    box_sep
+    box_line "${C_RED}[ERR] 未检测到任何 vmbr 网桥，无法建机！${C_RESET}"
+    box_line "${C_YELLOW}   请先在 PVE 网页 节点 → 系统 → 网络 里新建 vmbr0"
+    box_line "${C_YELLOW}   (桥接物理网卡, 如 bridge-ports enp3s0), 应用配置后重跑本脚本。${C_RESET}"
+    box_bottom
+    FAIL_REASON="未检测到任何 vmbr 网桥（请先在 PVE 网络里创建 vmbr0 再运行）"
+    exit 1
+fi
+
 box_top
 box_line "${C_BRIGHT_RED}步骤 1${C_BRIGHT_CYAN} · 选择镜像${C_RESET}"
 box_sep
@@ -274,6 +290,7 @@ box_line "${C_BRIGHT_BLUE}扫描镜像文件 (${ISO_DIR})...${C_RESET}"
 mapfile -t ISO_LIST < <(find "$ISO_DIR" -maxdepth 1 -type f \( -name "*.iso" -o -name "*.qcow2" -o -name "*.img" \) -exec basename {} \;)
 if [ ${#ISO_LIST[@]} -eq 0 ]; then
     box_line "${C_RED}[ERR] 错误: 在 ${ISO_DIR} 下未找到任何镜像！${C_RESET}"
+    FAIL_REASON="在 ${ISO_DIR} 下未找到任何镜像（.iso/.qcow2/.img）"
     exit 1
 fi
 
@@ -395,6 +412,7 @@ mapfile -t BRIDGE_LIST < <(ip -o link show type bridge 2>/dev/null | awk -F'[ :]
 if [ ${#BRIDGE_LIST[@]} -eq 0 ]; then
     box_line "${C_RED}[ERR] 未检测到任何 vmbr 网桥，请先在 PVE 网络里创建网桥再运行！${C_RESET}"
     box_bottom
+    FAIL_REASON="未检测到任何 vmbr 网桥（请先在 PVE 网络里创建 vmbr0 再运行）"
     exit 1
 fi
 box_blank
@@ -635,6 +653,7 @@ if [ "$IS_DEBIAN_QCOW" -eq 1 ] || [ "$IS_RHEL_QCOW" -eq 1 ] || [ "$IS_UBUNTU_QCO
         box_line "  /tmp 仅剩 $((TMP_FREE / 1048576))M"
         box_line "${C_YELLOW}  请清理 /tmp 或释放根分区后重试${C_RESET}"
         box_bottom
+        FAIL_REASON="/tmp 空间不足，无法离线定制镜像"
         exit 1
     fi
 fi
@@ -799,6 +818,7 @@ SVCEOF"
         box_bottom
         tail -n 40 "$VC_LOG"
         rm -f "$TMP_IMG"
+        FAIL_REASON="virt-customize 离线定制失败，详见 ${VC_LOG}"
         exit 1
     fi
     FINAL_IMPORT_PATH="$TMP_IMG"
@@ -942,6 +962,7 @@ EOF"
         box_bottom
         tail -n 40 "$VC_LOG"
         rm -f "$TMP_IMG"
+        FAIL_REASON="virt-customize 离线定制失败，详见 ${VC_LOG}"
         exit 1
     fi
     FINAL_IMPORT_PATH="$TMP_IMG"
@@ -1041,6 +1062,7 @@ EOF"
         box_bottom
         tail -n 40 "$VC_LOG"
         rm -f "$TMP_IMG"
+        FAIL_REASON="virt-customize 离线定制失败，详见 ${VC_LOG}"
         exit 1
     fi
     FINAL_IMPORT_PATH="$TMP_IMG"
