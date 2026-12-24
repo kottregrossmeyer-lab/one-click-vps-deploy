@@ -15,8 +15,8 @@ PUBLIC_MODE = "1"
 # Runs per IP per day (UTC+8 midnight reset) and a whole-worker safety cap per day.
 DAILY_LIMIT = "5"
 GLOBAL_DAILY = "300"
-# Optional human check. Set the sitekey here and: npx wrangler secret put TURNSTILE_SECRET
-TURNSTILE_SITEKEY = "0x4AAAAAAFyQhICys3GwNgVt"
+# Public mode requires human verification. Set the sitekey here and: npx wrangler secret put TURNSTILE_SECRET
+TURNSTILE_SITEKEY = ""
 
 # Where the scripts come from. Defaults to this repo's raw files; point these at your
 # own mirror if GitHub is slow where your users are.
@@ -63,8 +63,8 @@ new_sqlite_classes = ["Quota"]
 # ]
 
 # Optional: storage so the serverless subscription converter can hand out
-# shareable subscription links (/s/<token>). R2 bucket (recommended, strongly
-# consistent) or KV namespace, both bound as SUBS. Without it, the converter
+# shareable subscription links (/sub/<token>). R2 bucket (strongly
+# consistent), bound as SUBS. Without it, the converter
 # still works but only returns results inline.
 # [[r2_buckets]]
 # binding = "SUBS"

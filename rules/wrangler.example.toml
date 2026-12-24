@@ -1,0 +1,9 @@
+name = "example-rule-refresh"
+main = "rules-fetcher.mjs"
+compatibility_date = "2024-06-01"
+workers_dev = true
+[triggers]
+crons = ["3 2 * * *", "8 2 * * *", "13 2 * * *", "18 2 * * *", "23 2 * * *"]
+[[r2_buckets]]
+binding = "RULES"
+bucket_name = "your-rules-bucket"

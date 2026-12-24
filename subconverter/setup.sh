@@ -23,15 +23,17 @@ else
   exit 1
 fi
 
-URL="${BASE_URL:-https://mirror.notebase.cn/download}"
+URL="${BASE_URL:-https://mirror.pixl.xin/download}"
 
 echo "=============================================="
 echo "   订阅转换服务 · 自动部署"
 echo "=============================================="
 echo "[提示] 较老的系统(如 Debian 9 / Ubuntu 18 / CentOS 7-8 等已 EOL 的发行版)可能在装包阶段报错 —— 多为软件源已下线所致, 请自行排查; 建议 Debian 11+ / Ubuntu 20.04+ / RHEL 9 系。"
 
-echo "[1/3] 下载部署包 (15KB, 国内1-3秒 / 海外可能较慢, 请稍候)..."
-PKG=/tmp/subconverter-deploy.tar.gz
+echo "[1/3] 下载部署包 (国内1-3秒 / 海外可能较慢, 请稍候)..."
+TMP=$(mktemp -d /tmp/pixl-sub.XXXXXXXX)
+trap 'rm -rf -- "$TMP"' EXIT
+PKG="$TMP/subconverter-deploy.tar.gz"
 ok=0
 for attempt in 1 2 3 4; do
   rm -f "${PKG}.part"
@@ -55,15 +57,15 @@ if [ "$ok" != "1" ]; then
 fi
 
 echo "[2/3] 解压..."
-mkdir -p /tmp/subconverter
-tar -xzf /tmp/subconverter-deploy.tar.gz -C /tmp/subconverter --no-same-owner
-cd /tmp/subconverter
-
+echo "781e38528044e072242210e32138446e412dbec606dc62bf8b2bbad9ff8b4226  $PKG" | sha256sum -c - || { echo "部署包摘要不一致，请重新下载引导脚本" >&2; exit 1; }
+tar -xzf "$PKG" -C "$TMP" --no-same-owner deploy.sh server.py downgate.py
+cd "$TMP"
+bash -n deploy.sh
 echo "[3/3] 开始交互式部署..."
 echo "------------------------------------------------"
 if [ -n "${1:-}" ]; then
   echo "  已提供订阅链接, 自动识别节点类型, 直接进入下一步。"
-  echo "  (链接: $1${2:+  +  $2})"
+
 else
   echo "  接下来按提示:"
   echo "    [1] 选节点类型: 回车/1=仅VLESS  2=仅Hysteria2  3=双节点"

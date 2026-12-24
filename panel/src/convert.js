@@ -5,8 +5,8 @@
 
 import yaml from 'js-yaml';
 
-const RULE_SERVER = 'https://mirror.notebase.cn/rules';
-const DASHBOARD_URL = 'https://mirror.notebase.cn/download/singbox-ui.zip';
+const RULE_SERVER = 'https://mirror.pixl.xin/rules';
+const DASHBOARD_URL = 'https://mirror.pixl.xin/download/singbox-ui.zip';
 const META_GEOSITE = ['private', 'cn', 'geolocation-!cn', 'category-ads-all', 'google', 'apple', 'microsoft', 'github', 'openai', 'telegram'];
 const META_GEOIP = ['private', 'cn', 'telegram'];
 const DUSTIN_SPECIAL = ['microsoft-cn', 'apple-cn'];
@@ -709,6 +709,7 @@ export function nodeToUri(n) {
 export function convertInput(input) {
   const parsed = parseInputText(input);
   const nodes = parsed.nodes || [];
+  if (nodes.length>256) throw new Error("Max 256 nodes");
   const ignored = parsed.ignored || {};
   const vless = nodes.filter((n) => n.type === 'vless').length;
   const hy2 = nodes.filter((n) => n.type === 'hysteria2').length;

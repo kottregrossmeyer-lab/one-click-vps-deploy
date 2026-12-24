@@ -5,7 +5,7 @@
 import { connect } from 'edgeport/ssh';
 import { connect as tcpConnect } from 'cloudflare:sockets';
 import PAGE from './page.html';
-import { SHADOWROCKET_CONF } from './shadowrocket-conf.js';
+import { SHADOWROCKET_CONF, LEGACY_CONF } from './shadowrocket-conf.js';
 import { convertInput } from './convert.js';
 
 // Where the three scripts are downloaded from. Anyone deploying their own copy can point
@@ -114,7 +114,7 @@ function validHost(h) {
   const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
   if (m) {
     const [a, b] = [+m[1], +m[2]];
-    if (a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127))
+    if (m.slice(1).some(part=>String(+part)!==part) || a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127))
       bad('private/reserved address not allowed');
   } else if (/(^|\.)(localhost|local|internal|lan)$/i.test(h)) bad('internal hostname not allowed');
   return h;
@@ -137,7 +137,7 @@ function validateStart(b) {
   if (!o.password && !o.key) bad('password or private key required');
   if (o.password.length > 256) bad('password too long');
   if (o.key && (!/^-----BEGIN (?:PRIVATE|RSA PRIVATE|EC PRIVATE) KEY-----/.test(o.key) || o.key.length > 8000)) bad('key must be a PKCS8 PEM (PRIVATE KEY header); convert OpenSSH keys with: ssh-keygen -p -m PKCS8 -f key');
-  o.script = b.script; if (o.script !== 'diag' && !SCRIPTS[o.script]) bad('unknown script');
+  o.script = b.script; if (o.script !== 'diag' && !Object.hasOwn(SCRIPTS,o.script)) bad('unknown script');
   o.dry = !!b.dry;
   const a = b.args || {};
   o.link = (a.link || '').trim(); o.link2 = (a.link2 || '').trim();
@@ -146,6 +146,7 @@ function validateStart(b) {
   o.httpsPort = a.httpsPort ? String(port(a.httpsPort)) : ''; o.httpPort = a.httpPort ? String(port(a.httpPort)) : '';
   o.answers = (Array.isArray(a.answers) ? a.answers : String(a.answers || '').split('\n')).map((x) => String(x).replace(/[\r\n\t]/g, ' '));
   if (o.answers.length > 60 || o.answers.some((x) => typeof x !== 'string' || x.length > 300 || /[\x00-\x08\x0b-\x1f\x7f]/.test(x))) bad('invalid answers');
+  if (o.httpsPort && o.httpsPort===o.httpPort) bad('HTTP and HTTPS ports must differ');
   if (o.script === 'setup' && !o.dry && !o.link && !o.link2) bad('setup.sh needs a node link (vless:// or hysteria2://)');
   return o;
 }
@@ -172,20 +173,20 @@ function buildPayload(env, id, o, lang) {
   const D = `/tmp/dp-${id}`, EOB = `__EOB_${id}__`;
   const body = [];
   body.push(`rm -f "$0"`, `D=${D}`);
-  body.push(`umask 022`);
+  body.push(`umask 022`, `set -e`);
   body.push(`SUDO=""; if [ "$(id -u)" -ne 0 ]; then SUDO="sudo -n -E"; fi`);
   if (o.script === 'diag') {
     body.push(`echo ">> [panel] ${T(lang, '只读诊断', 'read-only diagnosis')} ${id} @ $(hostname) / $(id -un)"`);
-    body.push(`if command -v curl >/dev/null 2>&1; then S=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 https://mirror.notebase.cn/download/diag.sh) && [ -n "$S" ] && printf '%s\\n' "$S" | $SUDO bash || echo "[X] ${T(lang, '无法下载诊断脚本 (mirror 不可达?)', 'failed to download diag.sh')}"; else echo "[X] ${T(lang, '目标机缺少 curl', 'curl missing on host')}"; fi`);
+    body.push(`if command -v curl >/dev/null 2>&1; then S=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 https://mirror.pixl.xin/download/diag.sh) && [ -n "$S" ] && printf '%s\\n' "$S" | $SUDO bash || echo "[X] ${T(lang, '无法下载诊断脚本 (mirror 不可达?)', 'failed to download diag.sh')}"; else echo "[X] ${T(lang, '目标机缺少 curl', 'curl missing on host')}"; fi`);
   } else {
   const S = SCRIPTS[o.script], SRC = scriptUrl(env, o.script);
   body.push(`echo ">> [panel] ${T(lang, '任务', 'job')} ${id}: ${S.label}${o.dry ? T(lang, '（试运行：仅下载并检查语法）', ' (DRY RUN: download + syntax check only)') : ''} @ $(hostname) / $(id -un)"`);
   body.push(`curl -fsSL --retry 5 --retry-delay 2 --connect-timeout 20 --max-time 180 -o $D/script.sh ${shq(SRC)} || { echo "[panel] ${T(lang, '下载失败：', 'download failed: ')}${SRC}"; exit 1; }`);
   body.push(`echo ">> [panel] ${T(lang, '已下载', 'downloaded')} $(wc -c < $D/script.sh) bytes, md5 $(md5sum < $D/script.sh | cut -c1-12)"`);
   if (o.dry) {
-    body.push(`bash -n $D/script.sh && echo ">> [panel] ${T(lang, '语法检查通过', 'syntax OK')}"`, `head -c 400 $D/script.sh | head -8`);
+    body.push(`bash -n $D/script.sh || exit 1; echo ">> [panel] ${T(lang, '语法检查通过', 'syntax OK')}"`, `head -c 400 $D/script.sh | head -8`);
     body.push(`echo ">> [panel] ${T(lang, '脚本里的交互提问（源码顺序）：', 'interactive prompts found in the script:')}"`, `grep -nE 'read -[a-z]* ?"|box_input "' $D/script.sh | sed 's/^/   /' | head -40 || true`);
-    if (o.script === 'hy2') body.push(`curl -fsSI --max-time 20 https://mirror.notebase.cn/bundle/hy2-bundle.tar.gz | head -4`);
+    if (o.script === 'hy2') body.push(`curl -fsSI --max-time 20 https://mirror.pixl.xin/bundle/hy2-bundle.tar.gz | head -4`);
     body.push(`echo ">> [panel] ${T(lang, '试运行结束，未执行任何脚本内容', 'dry run finished, nothing was executed')}"`);
   } else {
     let ans;
@@ -209,13 +210,13 @@ function buildPayload(env, id, o, lang) {
     body.join('\n'),
     EOB,
     `chmod 700 $D/body.sh`,
-    `setsid bash $D/body.sh </dev/null &`,
-    `BP=$!; echo $BP > $D/pid; wait $BP; echo $? > $D/exit`,
+    `setsid timeout -k 30 3600 bash $D/body.sh </dev/null &`,
+    `BP=$!; echo $BP > $D/pid; wait $BP; echo $? > $D/exit; rm -f "$D/script.sh"; (sleep 21600; rm -f "$D/log" "$D/pid" "$D/exit"; rmdir "$D") </dev/null >/dev/null 2>&1 &`,
     '',
   ].join('\n');
   return outer;
 }
-const launchCmd = (id) => `D=/tmp/dp-${id}; umask 077; mkdir -m 700 $D && cat > $D/run.sh && chmod 700 $D/run.sh && : > $D/log && (setsid nohup bash $D/run.sh </dev/null >> $D/log 2>&1 &) ; echo launched`;
+const launchCmd = (id) => `D=/tmp/dp-${id}; umask 077; mkdir -m 700 $D && cat > $D/run.sh && chmod 700 $D/run.sh && : > $D/log && (setsid nohup bash $D/run.sh </dev/null >> $D/log 2>&1 &) && echo launched`;
 
 async function startJob(env, o, lang) {
   const id = [...crypto.getRandomValues(new Uint8Array(6))].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -254,7 +255,7 @@ async function status(t, off) {
 }
 async function diagnose(t, lang) {
   await using ssh = await sshConnect(fromTicket(t));
-  const cmd = rootsh(`if command -v curl >/dev/null 2>&1; then S=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 25 https://mirror.notebase.cn/download/diag.sh) && [ -n "$S" ] && printf '%s\\n' "$S" | bash || echo "[X] 无法下载诊断脚本 (mirror.notebase.cn 不可达?)"; else echo "[X] 目标机缺少 curl，无法下载诊断脚本"; fi`);
+  const cmd = rootsh(`if command -v curl >/dev/null 2>&1; then S=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 25 https://mirror.pixl.xin/download/diag.sh) && [ -n "$S" ] && printf '%s\\n' "$S" | bash || echo "[X] 无法下载诊断脚本 (mirror.pixl.xin 不可达?)"; else echo "[X] 目标机缺少 curl，无法下载诊断脚本"; fi`);
   const r = await ssh.exec(cmd);
   return { text: (dec(r.stdout) + dec(r.stderr)).trim() };
 }
@@ -266,7 +267,7 @@ async function cancel(t) {
 }
 
 
-async function turnstileOk(env, token, ip) {
+async function turnstileOk(env, token, ip, hostname) {
   if (typeof token !== 'string' || token.length < 10 || token.length > 2048) return false;
   try {
     const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -275,23 +276,24 @@ async function turnstileOk(env, token, ip) {
       body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token, remoteip: ip }),
     });
     const j = await r.json();
-    return !!j.success;
+    return !!j.success && j.hostname===hostname && (!j.action || j.action==='submit');
   } catch { return false; }
 }
 
 // ---------- daily quota (public mode) ----------
 async function quota(env, ip, consume, opt = {}) {
-  if (!env.QUOTA) return { ok: true, left: null };
+  if (!env.QUOTA) throw Error('quota unavailable');
   const stub = env.QUOTA.get(env.QUOTA.idFromName('v1'));
   const r = await stub.fetch('https://quota.internal/', { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ day: dayKey(), ip, limit: opt.limit ?? dayLimit(env), global: opt.global ?? globalLimit(env), consume, scope: opt.scope || 'job' }) });
+  if(!r.ok) throw Error("quota unavailable");
   return r.json();
 }
 
 // ---------- rate limit / auth ----------
 async function limited(env, name, key) {
-  const b = env[name]; if (!b) return false;
-  try { const { success } = await b.limit({ key }); return !success; } catch { return false; }
+  const b = env[name]; if (!b) return true;
+  try { const { success } = await b.limit({ key }); return !success; } catch { return true; }
 }
 const ctEq = (a, b) => { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
 function cookieVal(req, name) {
@@ -322,6 +324,8 @@ async function humanOk(env, token) {
 const MAX_CONVERT_INPUT = 200000, MAX_SUB_BYTES = 2 * 1024 * 1024;
 function privateHostname(h) {
   h = String(h || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h || h==='::' || /^(ff|fe[c-f]|2001:db8:|64:ff9b:)/i.test(h) && h.includes(':'))return true;
+  h=h.replace(/\.$/,'');
   if (h === 'localhost' || /\.(localhost|local|internal|lan|home\.arpa)$/.test(h)) return true;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) {
     const p = h.split('.').map(Number);
@@ -373,11 +377,39 @@ function dechunk(bytes) {
   return out;
 }
 // CF Workers fetch() 不允许直接请求 IP 字面量(Known issues)，IP:端口 的订阅用 TCP/TLS socket 手动发 HTTP/1.1 兜底
+function checkDest(u){
+  if(!/^https?:$/.test(u.protocol)||u.username||u.password||u.href.length>8192)bad('invalid URL');
+  if(privateHostname(u.hostname)||['22','25','110','143','3306','5432','6379'].includes(u.port))bad('private/reserved address not allowed');
+}
+async function readLimit(r,max){
+  if(Number(r.headers.get('content-length'))>max)bad('response too large');
+  const reader=r.body?.getReader(); if(!reader)return '';
+  const decoder=new TextDecoder(); let result='',size=0;
+  for(;;){
+    const {value,done}=await reader.read();if(done)break;
+    size+=value.length;
+    if(size>max){await reader.cancel();bad('response too large')}
+    result+=decoder.decode(value,{stream:true});
+  }
+  return result+decoder.decode();
+}
+const proofHash=async s=>b64u(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s))));
+function randomPath(){
+  const chars='abcdefghijklmnopqrstuvwxyz0123456789';
+  let result='';
+  while(result.length<64){
+    for(const x of crypto.getRandomValues(new Uint8Array(80))){
+      if(x<252)result+=chars[x%36];
+      if(result.length===64)break;
+    }
+  }
+  return result;
+}
 async function fetchViaSocket(rawUrl, ua) {
   let cur;
   try { cur = new URL(rawUrl); } catch { bad('invalid URL'); }
   for (let hop = 0; hop < 4; hop++) {
-    if (!/^https?:$/.test(cur.protocol)) throw new Error('fetch failed');
+    checkDest(cur);
     const port = Number(cur.port || (cur.protocol === 'https:' ? 443 : 80));
     let socket;
     try {
@@ -439,13 +471,6 @@ async function fetchViaSocket(rawUrl, ua) {
   }
   throw new Error('fetch failed');
 }
-async function logConvertFail(env, host, detail) {
-  if (!env.SUBS) return;
-  try {
-    await env.SUBS.put('fail/' + Date.now() + '-' + randToken(4) + '.json',
-      JSON.stringify({ t: new Date().toISOString(), host, detail }));
-  } catch { /* best effort */ }
-}
 function errDetail(e) {
   if (!e) return 'network error';
   if (e.status) return 'HTTP ' + e.status;
@@ -458,22 +483,26 @@ async function fetchSubscription(rawUrl, env) {
   let u;
   try { u = new URL(rawUrl); } catch { bad('invalid URL'); }
   if (!/^https?:$/.test(u.protocol)) bad('invalid URL');
-  if (privateHostname(u.hostname)) bad('private/reserved address not allowed');
+  checkDest(u);
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 15000);
   const tryUa = async (ua) => {
     if (isIpv4Literal(u.hostname)) return await fetchViaSocket(u.toString(), ua);
     try {
-      const r = await fetch(u.toString(), { headers: { 'user-agent': ua, 'accept': '*/*' }, redirect: 'follow', signal: ctl.signal });
-      if (!r.ok) { const err = new Error('HTTP ' + r.status); err.status = r.status; throw err; }
-      const len = Number(r.headers.get('content-length') || 0);
-      if (len && len > MAX_SUB_BYTES) bad('response too large');
-      const buf = await r.arrayBuffer();
-      if (buf.byteLength > MAX_SUB_BYTES) bad('response too large');
-      return new TextDecoder('utf-8', { fatal: false }).decode(buf);
+      let cur=u;
+      for(let hop=0;hop<4;hop++){
+        checkDest(cur);
+        const r=await fetch(cur, {headers:{'user-agent':ua,'accept':'*/*'},redirect:'manual',signal:ctl.signal});
+        if(r.status>=300&&r.status<400&&r.headers.has('location')){
+          await r.body?.cancel();cur=new URL(r.headers.get('location'),cur);continue;
+        }
+        if(!r.ok){const e=Error('HTTP '+r.status);e.status=r.status;throw e}
+        return await readLimit(r, MAX_SUB_BYTES);
+      }
+      bad('too many redirects');
     } catch (e) {
       if (e instanceof UserError) throw e;
-      if (e && e.name === 'AbortError') throw e;
+      if (e && (e.name === 'AbortError'||e.status)) throw e;
       // CF fetch 失败/受限（同 zone Worker、证书、端口等）→ 用 cloudflare:sockets 自己发 HTTP 兜底
       return await fetchViaSocket(u.toString(), ua);
     }
@@ -499,25 +528,27 @@ async function fetchSubscription(rawUrl, env) {
   } catch (e) {
     if (e instanceof UserError) throw e;
     const detail = e && e.name === 'AbortError' ? 'timeout' : errDetail(e);
-    await logConvertFail(env, u.hostname, detail);
+
     if (detail === 'timeout') bad('fetch timeout');
-    bad('fetch failed: ' + detail);
+    bad('fetch failed');
   } finally { clearTimeout(timer); }
 }
 
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
-    // page.notebase.cn(订阅域名)只伺服订阅路径，其他一律 404
-    const subHost = (() => { try { return new URL(env.SUB_BASE || '').hostname; } catch { return ''; } })();
-    if (subHost && url.hostname === subHost && !p.startsWith('/v1/sub/compatible/')) return new Response('not found', { status: 404 });
+    const legacyHost=url.hostname==='page.notebase.cn';
+    const prefix=['/sub/','/v1/sub/compatible/','/s/'].find(x=>p.startsWith(x));
+    if(legacyHost && !prefix)return new Response('not found',{status:404});
     const ip = req.headers.get('cf-connecting-ip') || 'x';
     const LANG = req.headers.get('x-lang') === 'zh' ? 'zh' : 'en';
     const json = (o, st = 200) => jsonL(LANG, o, st);
-    if ((req.method === 'GET' || req.method === 'HEAD') && (p.startsWith('/v1/sub/compatible/') || p.startsWith('/s/'))) {
-      const rest = p.startsWith('/v1/sub/compatible/') ? p.slice('/v1/sub/compatible/'.length) : p.slice(3);
-      const token = (rest.split('/')[0] || '').replace(/\.conf$/i, '').replace(/[^A-Za-z0-9_-]/g, '');
-      if (!token || !env.SUBS) return new Response('not found', { status: 404 });
+    if ((req.method==='GET'||req.method==='HEAD')&&prefix){
+      const path=p.slice(prefix.length);
+      const m=/^([A-Za-z0-9_-]{16,128})(?:\.conf|\/[A-Za-z0-9_.-]{1,100}\.conf)?$/i.exec(path);
+      const token=m?.[1];
+      if(!token || !env.SUBS || (prefix==='/sub/'&&!/^[a-z0-9]{64}$/.test(token)))return new Response('not found',{status:404});
+      if(await limited(env,'RL_API','sub:'+ip))return new Response('slow down',{status:429,headers:{'retry-after':'60'}});
       const data = await subLoad(env, token);
       if (!data) return new Response('not found', { status: 404 });
       if (data.exp && Date.now() > data.exp) {
@@ -528,9 +559,10 @@ export default {
       const ua = (req.headers.get('user-agent') || '').toLowerCase();
       // 小火箭规则 conf: /<token>/<name>.conf, /<token>.conf, ?target=conf | shadowrocket
       if (/\.conf$/i.test(p) || target === 'conf' || target === 'shadowrocket') {
-        return new Response(req.method === 'HEAD' ? null : SHADOWROCKET_CONF, { headers: {
+        const old=/\/(Shadowrocket|legacy)\.conf$/i.test(p) || (prefix!=='/sub/'&&!p.endsWith('/RuleGlobal.conf'));
+        return new Response(req.method === 'HEAD' ? null : old ? LEGACY_CONF : SHADOWROCKET_CONF, { headers: {
           'content-type': 'text/plain; charset=utf-8', 'profile-update-interval': '24', 'cache-control': 'no-store',
-          'content-disposition': 'attachment; filename="unified.conf"',
+          'content-disposition': 'attachment; filename="RuleGlobal.conf"',
         } });
       }
       let fmt = target;
@@ -554,12 +586,13 @@ export default {
       else { body = b64text(data.links || ''); ct = 'text/plain; charset=utf-8'; }
       return new Response(req.method === 'HEAD' ? null : body, { headers: { 'content-type': ct, ...hdr } });
     }
-    if (req.method === 'GET' && p === '/') {
+    if (['GET','HEAD'].includes(req.method) && ['/','/deploy','/convert','/convert/server','/convert/online'].includes(p)) {
       const sitekey = String(env.TURNSTILE_SITEKEY || '').replace(/[^0-9A-Za-z_-]/g, '');
       const html = PAGE.replace('__TURNSTILE_SITEKEY__', sitekey);
-      return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } });
+      return new Response(req.method==="HEAD"?null:html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } });
     }
     if (!p.startsWith('/api/')) return new Response('not found', { status: 404 });
+    if(!p.startsWith('/api/'))return new Response('Not found',{status:404});
     if (await limited(env, 'RL_API', 'api:' + ip)) return json({ error: 'rate limited' }, 429);
     const tok = req.headers.get('x-token') || '';
     const owner = !!env.PANEL_TOKEN && ctEq(tok, env.PANEL_TOKEN);
@@ -576,49 +609,60 @@ export default {
       if (await limited(env, 'RL_AUTH', 'auth:' + ip)) return json({ error: 'rate limited' }, 429);
       return json({ error: 'forbidden' }, 403);
     }
-    let body; try { body = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
+    const origin=req.headers.get('origin');
+    if(origin && origin!==url.origin)return json({error:'forbidden'},403);
+    if(!/^application\/json\b/i.test(req.headers.get('content-type')||''))return json({error:'JSON required'},415);
+    if(!owner&&isPublic(env)&&!env.TURNSTILE_SECRET)return json({error:'verification unavailable'},503);
+    let body; try { body = JSON.parse(await readLimit(req,p==='/api/convert'?650000:48000));if(!body||typeof body!=='object')throw Error(); } catch { return json({ error: 'bad json' }, 400); }
     try {
       if (p === '/api/human') {
         if (!env.TURNSTILE_SECRET) return json({ ok: true });
-        if (!(await turnstileOk(env, body.turnstile, ip))) return json({ error: 'human check failed' }, 403);
+        if (!(await turnstileOk(env, body.turnstile, ip, url.hostname))) return json({ error: 'human check failed' }, 403);
         const exp = Date.now() + 30 * 60 * 1000;
         const val = await humanSign(env, exp);
         return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'set-cookie': `dp_pass=${val}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=1800` } });
       }
+      if(p==='/api/delete'){
+        if(await limited(env,'RL_AUTH','delete:'+ip))return json({error:'rate limited'},429);
+        if(!/^[a-z0-9]{64}$/.test(body.token)||!/^[a-z0-9]{64}$/.test(body.proof))return json({error:'invalid'},400);
+        const record=await subLoad(env,body.token);
+        if(!record?.deleteHash || !ctEq(record.deleteHash,await proofHash(body.proof)))return json({error:'not found'},404);
+        await env.SUBS.delete('s/'+body.token);return json({ok:true});
+      }
       if (p === '/api/convert') {
         if (!owner && await limited(env, 'RL_AUTH', 'conv:' + ip)) return json({ error: 'rate limited' }, 429);
-        if (!owner && env.TURNSTILE_SECRET && !(await humanOk(env, cookieVal(req, 'dp_pass'))) && !(await turnstileOk(env, body.turnstile, ip))) return json({ error: 'human check failed' }, 403);
+        if (!owner && env.TURNSTILE_SECRET && !(await humanOk(env, cookieVal(req, 'dp_pass'))) && !(await turnstileOk(env, body.turnstile, ip, url.hostname))) return json({ error: 'human check failed' }, 403);
         const input = typeof body.input === 'string' ? body.input.trim() : '';
         if (!input) return json({ error: 'empty input' }, 400);
         if (input.length > MAX_CONVERT_INPUT) return json({ error: 'input too large' }, 400);
         try {
+          if(!owner){
+            const q=await quota(env,ip,true,{scope:'convert',limit:convertLimit(env),global:convertGlobalLimit(env)}).catch(()=>null);
+            if(!q)return json({error:'service busy'},503);
+            if(!q.ok)return json({error:'daily convert limit reached'},429);
+          }
           const res = /^https?:\/\/\S+$/i.test(input) ? await fetchSubscription(input, env) : convertInput(input);
           if (!res.count) return json({ error: 'no supported nodes', ignored: res.ignored || {} }, 400);
-          if (!owner) {
-            let q = { ok: true, left: null };
-            try { q = await quota(env, ip, true, { scope: 'convert', limit: convertLimit(env), global: convertGlobalLimit(env) }); } catch (e) { /* DO hiccup must not lock everyone out */ }
-            if (!q.ok) return json({ error: 'daily convert limit reached' }, 429);
-          }
           if (env.SUBS) {
-            const token = randToken(16);
+            const token=randomPath(); res.proof=randomPath();
             const noUi = res.singboxNoUi || '';
-            await subStore(env, token, { clash: res.clash, singbox: res.singbox, singbox_no_ui: noUi, links: res.links, exp: Date.now() + SUB_TTL_MS });
+            await subStore(env, token, { deleteHash:await proofHash(res.proof), clash: res.clash, singbox: res.singbox, singbox_no_ui: noUi, links: res.links, exp: Date.now() + SUB_TTL_MS });
             delete res.singboxNoUi;
             const origin = String(env.SUB_BASE || '').replace(/\/+$/, '') || new URL(req.url).origin;
-            const subPath = '/v1/sub/compatible/' + token;
+            const subPath = '/sub/' + token;
             res.link = origin + subPath;
             res.formatLinks = {
               clash: origin + subPath + '?target=clash',
               singbox: origin + subPath + '?target=singbox',
               b64: origin + subPath + '?target=b64',
-              conf: origin + subPath + '/Shadowrocket.conf',
+              conf: origin + subPath + '/RuleGlobal.conf',
             };
           }
           delete res.singboxNoUi;
           return json(res);
         } catch (e) {
           if (e instanceof UserError) throw e;
-          return json({ error: String((e && e.message) || 'convert failed') }, 400);
+          return json({error:e.message==='Max 256 nodes'?e.message:'convert failed'},400);
         }
       }
       if (p === '/api/start') {
@@ -626,11 +670,11 @@ export default {
         if (await limited(env, 'RL_START', 'start:' + ip)) return json({ error: 'too many job starts, wait a minute' }, 429);
         const o = validateStart(body);
         // 公开使用要过人机验证。部署者令牌不加这一道。没配密钥的自建副本保持原样。
-        if (!owner && env.TURNSTILE_SECRET && !(await humanOk(env, cookieVal(req, 'dp_pass'))) && !(await turnstileOk(env, body.turnstile, ip))) return json({ error: 'human check failed' }, 403);
-        if (!owner && o.script !== 'diag') {
-          let q = { ok: true, left: null };
-          try { q = await quota(env, ip, true); } catch (e) { /* DO hiccup must not lock everyone out */ }
-          if (!q.ok) return json({ error: 'daily limit reached' }, 429);
+        if (!owner && env.TURNSTILE_SECRET && !(await humanOk(env, cookieVal(req, 'dp_pass'))) && !(await turnstileOk(env, body.turnstile, ip, url.hostname))) return json({ error: 'human check failed' }, 403);
+        if (!owner) {
+          const q=await quota(env,ip,true,o.script==='diag'?{scope:'diag',limit:12,global:500}:{}).catch(()=>null);
+          if(!q)return json({error:'service busy'},503);
+          if(!q.ok)return json({error:'daily limit reached'},429);
         }
         return json(await startJob(env, o, LANG));
       }
@@ -644,7 +688,7 @@ export default {
         if (password.length > 256) bad('password too long');
         if (key && (!/^-----BEGIN (?:PRIVATE|RSA PRIVATE|EC PRIVATE) KEY-----/.test(key) || key.length > 8000)) bad('key must be a PKCS8 PEM (PRIVATE KEY header); convert OpenSSH keys with: ssh-keygen -p -m PKCS8 -f key');
         if (!password && !key) bad('password or private key required');
-        await sshConnect({ host: t.h, port: t.po, user, password, key });
+        await using testSession = await sshConnect({ host: t.h, port: t.po, user, password, key });
         const ticket = await seal(env, { h: t.h, po: t.po, u: user, pw: password, k: key, id: t.id, s: t.s, dry: t.dry, exp: t.exp });
         return json({ ticket });
       }
@@ -679,24 +723,26 @@ export class Quota {
   constructor(state) { this.state = state; }
   async fetch(req) {
     const { day, ip, limit, global, consume, scope } = await req.json();
-    const pre = scope === 'convert' ? 'c' : 'u';
+    const pre = scope === 'convert' ? 'c' : scope==='diag'?'d':'u';
     const lastDay = await this.state.storage.get('day');
     if (lastDay !== day) {
       const all = await this.state.storage.list();
       const stale = [...all.keys()].filter((k) => {
-        if (!/^[ucg]:/.test(k)) return false;
+        if (!/^[ucdg]:/.test(k)) return false;
         const parts = k.split(':');
         const d = parts[0] === 'g' ? parts[1] : (parts[1] === 'g' ? parts[2] : parts[1]);
         return d !== day;
       });
-      if (stale.length) await this.state.storage.delete(stale);
+      for(let i=0;i<stale.length;i+=100)await this.state.storage.delete(stale.slice(i,i+100));
       await this.state.storage.put('day', day);
     }
-    const uk = `${pre}:${day}:${ip}`, gk = pre === 'c' ? `c:g:${day}` : `g:${day}`;
-    const cur = await this.state.storage.get([uk, gk]);
+    const uk = `${pre}:${day}:${ip}`, gk = pre !== 'u' ? `${pre}:g:${day}` : `g:${day}`;
+    return this.state.storage.transaction(async tx=>{
+    const cur = await tx.get([uk, gk]);
     let n = cur.get(uk) || 0, g = cur.get(gk) || 0;
     const ok = n < limit && g < global;
-    if (consume && ok) { n++; g++; await this.state.storage.put({ [uk]: n, [gk]: g }); }
+    if (consume && ok) { n++; g++; await tx.put({ [uk]: n, [gk]: g }); }
     return Response.json({ ok, n, g, left: Math.max(0, limit - n) });
+    });
   }
 }

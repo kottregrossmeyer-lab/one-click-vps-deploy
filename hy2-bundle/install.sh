@@ -5,6 +5,16 @@ set -euo pipefail
 
 [[ $EUID -ne 0 ]] && { echo "请用 root 运行" >&2; exit 1; }
 
+
+command -v flock >/dev/null || { echo "需要 util-linux (flock)" >&2; exit 1; }
+exec 9>/run/pixl-node.lock
+flock -n 9 || { echo "已有 node 任务正在运行，请稍后再试。" >&2; exit 1; }
+WORK=$(mktemp -d /tmp/pixl-node.XXXXXXXX)
+trap 'rm -rf -- "$WORK"' EXIT
+
+if [[ -e /etc/sing-box/config.json && ${PIXL_REPLACE:-0} != 1 ]]; then
+  echo "已检测到 sing-box 配置。为保留已有节点，停止重复部署。手动重装可指定 PIXL_REPLACE=1。" >&2; exit 1
+fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # 颜色(用 $'...' 存真实 ESC, 让 read -p 和 echo -e 都能正确显示)
@@ -109,20 +119,20 @@ ensure_jq() {
         *) echo "!! 没有 jq，也不认识这个架构: $(uname -m)" >&2; return 1 ;;
     esac
     echo ">> 系统里没有 jq，从镜像拿静态版 (${arch})"
-    fetch_url "https://mirror.notebase.cn/bundle/tools/jq-linux-${arch}" /tmp/jq.bin || return 1
-    install -m 755 /tmp/jq.bin /usr/local/bin/jq
-    rm -f /tmp/jq.bin
+    fetch_url "https://mirror.pixl.xin/bundle/tools/jq-linux-${arch}" "$WORK"/jq.bin || return 1
+    install -m 755 "$WORK"/jq.bin /usr/local/bin/jq
+    rm -f "$WORK"/jq.bin
     command -v jq >/dev/null 2>&1
 }
 issue_le() {
     local src home=/root/.acme.sh
     echo -e "${GREEN}>> 从镜像安装 acme.sh 申请证书（不依赖系统里的 certbot）${NC}"
-    rm -rf /tmp/acme.sh-src /tmp/acme.sh.tar.gz
-    mkdir -p /tmp/acme.sh-src
-    fetch_url "https://mirror.notebase.cn/bundle/tools/acme.sh.tar.gz" /tmp/acme.sh.tar.gz || return 1
-    tar tzf /tmp/acme.sh.tar.gz >/dev/null 2>&1 || return 1
-    tar xzf /tmp/acme.sh.tar.gz -C /tmp/acme.sh-src --no-same-owner || return 1
-    src=$(find /tmp/acme.sh-src -name acme.sh -type f | head -1 || true)
+    rm -rf "$WORK"/acme.sh-src "$WORK"/acme.sh.tar.gz
+    mkdir -p "$WORK"/acme.sh-src
+    fetch_url "https://mirror.pixl.xin/bundle/tools/acme.sh.tar.gz" "$WORK"/acme.sh.tar.gz || return 1
+    tar tzf "$WORK"/acme.sh.tar.gz >/dev/null 2>&1 || return 1
+    tar xzf "$WORK"/acme.sh.tar.gz -C "$WORK"/acme.sh-src --no-same-owner || return 1
+    src=$(find "$WORK"/acme.sh-src -name acme.sh -type f | head -1 || true)
     [[ -n "$src" ]] || return 1
     # --install 只在当前目录找 acme.sh，必须先进入解压目录
     ( cd "$(dirname "$src")" && ./acme.sh --install --home "$home" --accountemail "$LE_EMAIL" ) || return 1
@@ -292,12 +302,12 @@ else
     read -p "节点密码 (${YELLOW}回车=自动生成${NC}): " NODE_PASSWORD
     if [[ -z "$NODE_PASSWORD" ]]; then
         NODE_PASSWORD=$(openssl rand -base64 16 | tr -d "=+/" | cut -c1-16)
-        echo "已生成节点密码: $NODE_PASSWORD"
+        echo "已生成节点密码"
     fi
     read -p "混淆密码 (${YELLOW}回车=自动生成${NC}): " OBFS_PASSWORD
     if [[ -z "$OBFS_PASSWORD" ]]; then
         OBFS_PASSWORD=$(openssl rand -base64 16 | tr -d "=+/" | cut -c1-16)
-        echo "已生成混淆密码: $OBFS_PASSWORD"
+        echo "已生成混淆密码"
     fi
 fi
 
@@ -312,7 +322,42 @@ if [[ -z "$NODE_NAME" ]]; then
     fi
 fi
 NODE_NAME=${NODE_NAME:-node}
-mkdir -p /etc/sing-box 2>/dev/null || true
+mkdir -p /etc/sing-box /var/backups
+
+# Back up only application files that this installer owns. Never remove a system directory.
+snap=$(mktemp -d /var/backups/pixl-sing-box.XXXXXXXX)
+paths=(/usr/bin/sing-box /etc/systemd/system/sing-box.service /etc/sing-box/{node_name,reality_pub,port_range,node_host,self.crt,self.key,config.json})
+for p in "${paths[@]}"; do
+  if [[ -e "$p" || -L "$p" ]]; then mkdir -p "$snap$(dirname "$p")"; cp -a "$p" "$snap$p"; fi
+done
+active=0; systemctl is-active --quiet sing-box && active=1
+enabled=0; systemctl is-enabled --quiet sing-box && enabled=1
+restore_app() {
+  local rc=$?
+  trap - EXIT
+  set +e
+  if ((rc)); then
+    echo "部署失败，恢复 sing-box 配置。备份 $snap" >&2
+    ((active)) || systemctl stop sing-box
+    ((enabled)) || systemctl disable sing-box
+    for p in "${paths[@]}"; do
+      if [[ -e "$snap$p" || -L "$snap$p" ]]; then
+        cp -a --remove-destination "$snap$p" "$p" || echo "请手动恢复 $p" >&2
+      else
+        rm -f -- "$p"
+      fi
+    done
+    systemctl daemon-reload
+    ((active)) && systemctl restart sing-box
+    :
+  fi
+  rm -rf -- "$WORK"
+  exit "$rc"
+}
+trap restore_app EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+echo "部署前备份 $snap"
 echo "$NODE_NAME" > /etc/sing-box/node_name 2>/dev/null || true   # 落盘: 便于以后改名/其它脚本复用
 
 # ========== 连接地址 ==========
@@ -427,8 +472,8 @@ if [[ "$PROTO" == "2" ]]; then
 else
     echo -e "${CYAN}  端口跳跃: $LISTEN_PORT-$PORT_END${NC}"
     echo -e "${CYAN}  连接方式: $([ "$CERT_MODE" = "le" ] && echo "域名($NODE_HOST,申请LE证书)" || echo "IP直连($NODE_HOST,自签证书)")${NC}"
-    echo -e "${CYAN}  节点密码: $NODE_PASSWORD${NC}"
-    echo -e "${CYAN}  混淆密码: $OBFS_PASSWORD${NC}"
+    echo -e "${CYAN}  节点密码: 已设置${NC}"
+    echo -e "${CYAN}  混淆密码: 已设置${NC}"
 fi
 echo -e "${CYAN}  节点名称: $NODE_NAME${NC}"
 echo -e "${CYAN}  SSH 方式: $([ -n "$SSH_MODE" ] && ([ "$SSH_MODE" = "2" ] && echo "密钥登录(已记录公钥)" || echo "密码登录") || echo "跳过(未创建用户)")${NC}"
@@ -490,33 +535,11 @@ echo -e "${GREEN}>> 等待包管理器锁释放 (最多 ${max_wait}s)...${NC}"
         sleep 2
         waited=$((waited + 2))
     done
-    echo "!! 锁超 ${max_wait}s 未释放, 停用自动更新服务后再等 5s..."
-    systemctl stop unattended-upgrades apt-daily.timer apt-daily-upgrade.timer packagekit dnf-automatic 2>/dev/null || true
-    sleep 5
-    local holder
-    holder=$(fuser $lock_paths 2>/dev/null | awk '{print $1}' | head -1 || true)   # fuser 无进程时返回 1, 必须 || true
-    if [[ -n "$holder" ]]; then
-        echo "!! 仍有进程持锁 (PID $holder), 强制结束..."
-        kill -9 "$holder" 2>/dev/null || true
-        sleep 2
-    fi
-    dpkg --configure -a 2>/dev/null || true
-    return 0
-}
-
-# 禁用自动更新(代理节点不需要, 避免占锁/半夜重启)
-disable_auto_update() {
-    if [[ "$OS_FAMILY" == "debian" ]]; then
-        systemctl stop unattended-upgrades apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
-        systemctl disable unattended-upgrades apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
-    else
-        systemctl stop packagekit dnf-automatic 2>/dev/null || true
-        systemctl disable packagekit dnf-automatic 2>/dev/null || true
-    fi
+    echo "包管理器仍在运行，未强制终止。请等待系统更新完成后重试。" >&2
+    return 1
 }
 
 if [[ "$OS_FAMILY" == "debian" ]]; then
-    disable_auto_update
     wait_pkg_lock 120 "/var/lib/dpkg/lock-frontend /var/lib/dpkg/lock"
     dpkg --configure -a 2>/dev/null || true
     export DEBIAN_FRONTEND=noninteractive
@@ -568,7 +591,6 @@ if [[ "$OS_FAMILY" == "debian" ]]; then
     fi
     ensure_jq
 else
-    disable_auto_update
     wait_pkg_lock 120 "/var/lib/dnf/*.lock"
     ensure_dns mirrors.rockylinux.org || true
     # 首次 dnf 元数据下载慢, 预缓存(一次性代价, 之后安装快)
@@ -654,15 +676,15 @@ echo -e "${GREEN}>> RHEL 在线安装 sing-box ...${NC}"
     # "REALITY: processed invalid connection"(客户端表现为 timeout/EOF), 同一份配置换 1.14 立刻正常。
     # 已升 1.14.2。
     fetch_sb() {
-        local url="$1" tmp=/tmp/sing-box.tar.gz.part
+        local url="$1" tmp="$WORK"/sing-box.tar.gz.part
         rm -f "$tmp"
         curl -fSL --retry 2 --retry-delay 2 --connect-timeout 20 --max-time 180 -o "$tmp" "$url" \
           && tar tzf "$tmp" >/dev/null 2>&1 \
-          && mv -f "$tmp" /tmp/sing-box.tar.gz
+          && mv -f "$tmp" "$WORK"/sing-box.tar.gz
     }
     sb_ok=0
     for i in 1 2 3; do
-        if fetch_sb "https://mirror.notebase.cn/bundle/singbox/sing-box-linux-${SB_ARCH}.tar.gz"; then sb_ok=1; break; fi
+        if fetch_sb "https://mirror.pixl.xin/bundle/singbox/sing-box-linux-${SB_ARCH}.tar.gz"; then sb_ok=1; break; fi
         echo "!! sing-box 镜像第 ${i} 次没下完整"
         sleep $((i*2))
     done
@@ -676,16 +698,16 @@ echo -e "${GREEN}>> 镜像失败，改从 GitHub 下载 ...${NC}"
               || true
         fi
     fi
-    if ! tar tzf /tmp/sing-box.tar.gz >/dev/null 2>&1; then
+    if ! tar tzf "$WORK"/sing-box.tar.gz >/dev/null 2>&1; then
         echo "!! sing-box 安装包下载失败（镜像和 GitHub 都没有拿到完整包）" >&2
         exit 1
     fi
-    tar xzf /tmp/sing-box.tar.gz -C /tmp --no-same-owner
+    tar xzf "$WORK"/sing-box.tar.gz -C "$WORK" --no-same-owner
     # hk 包内层直接是 sing-box 二进制;GitHub 包带版本目录,find 兜底
-    SBIN=$(find /tmp -maxdepth 3 -name sing-box -type f 2>/dev/null | head -1 || true)
+    SBIN=$(find "$WORK" -maxdepth 3 -name sing-box -type f 2>/dev/null | head -1 || true)
     [[ -n "$SBIN" ]] || { echo "!! 未找到 sing-box 二进制" >&2; exit 1; }
     install -m 755 "$SBIN" /usr/bin/sing-box
-    rm -f /tmp/sing-box.tar.gz
+    rm -f "$WORK"/sing-box.tar.gz
 else
     install -m 755 "$SCRIPT_DIR/bin/sing-box" /usr/bin/sing-box
 fi
@@ -801,6 +823,8 @@ fi
 
 # ========== 9. 部署 systemd service 并启动 ==========
 echo -e "${CYAN}===== 9. 部署 systemd service 并启动 =====${NC}"
+chmod 600 /etc/sing-box/config.json
+/usr/bin/sing-box check -c /etc/sing-box/config.json || exit 1
 cp "$SCRIPT_DIR/systemd/sing-box.service" /etc/systemd/system/sing-box.service
 systemctl daemon-reload
 systemctl enable sing-box
@@ -818,6 +842,7 @@ if [[ "$sb_up" -ne 1 ]]; then
 fi
 echo -e "${GREEN}>> sing-box 已启动${NC}"
 
+trap 'rm -rf -- "$WORK"' EXIT
 # ========== 10-12. 配置防火墙 ==========
 # 🔴 SSH 端口绝不能写死 22(2026-10-29 血泪: 一台 SSH 在 3791 的机器, ufw 启用后
 # 新连接全部被拒 —— 只放行了 22, 当场把自己和用户锁在门外, 只能走云控制台 VNC 救)。
@@ -911,8 +936,10 @@ if [[ "$USER_CREATED" == "1" ]]; then
 echo -e "${CYAN}===== 13. SSH 安全加固 =====${NC}"
 LOCK_PID=$$
 if [[ "$SSH_MODE" == "2" ]]; then LOCK_PW=no; else LOCK_PW=yes; fi
-cat > /tmp/hy2-ssh-lock.sh << EOF
+LOCK_SCRIPT=$(mktemp /run/pixl-ssh.XXXXXXXX)
+cat > "$LOCK_SCRIPT" << EOF
 #!/bin/bash
+rm -f "\$0"
 while kill -0 $LOCK_PID 2>/dev/null; do sleep 2; done
 sleep 20
 mkdir -p /etc/ssh/sshd_config.d
@@ -926,11 +953,11 @@ if sshd -t 2>/dev/null || /usr/sbin/sshd -t 2>/dev/null; then
   systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload 2>/dev/null || true
 fi
 EOF
-chmod 700 /tmp/hy2-ssh-lock.sh
+chmod 700 "$LOCK_SCRIPT"
 if command -v setsid >/dev/null 2>&1; then
-  setsid nohup /tmp/hy2-ssh-lock.sh >/dev/null 2>&1 &
+  setsid nohup bash "$LOCK_SCRIPT" 9>&- >/dev/null 2>&1 &
 else
-  nohup /tmp/hy2-ssh-lock.sh >/dev/null 2>&1 &
+  nohup bash "$LOCK_SCRIPT" 9>&- >/dev/null 2>&1 &
 fi
 disown 2>/dev/null || true
 if [[ "$SSH_MODE" == "2" ]]; then
@@ -967,7 +994,7 @@ echo ""
 echo ""
 echo -e "${CYAN}===== 部署完成 =====${NC}"
 if [[ "$USER_CREATED" == "1" ]]; then
-    echo "$NEW_USER 密码: ${NEW_PASSWORD}"
+    echo "已设置新用户密码"
 fi
 echo "sing-box 状态: $(systemctl is-active sing-box)"
 if [[ "$OS_FAMILY" == "debian" ]]; then
@@ -987,35 +1014,22 @@ GEN_SUB=${GEN_SUB:-Y}
 if [[ "$GEN_SUB" =~ ^[Yy]$ ]]; then
 echo -e "${GREEN}>> 正在拉取并执行订阅配置脚本...${NC}"
   # 先清掉残留(旧文件/目录都会让 curl 写失败报 23)
-  rm -rf /tmp/setup.sh
-  if curl -fsSL -o /tmp/setup.sh https://mirror.notebase.cn/download/setup.sh; then
+  rm -rf "$WORK"/setup.sh
+  if curl -fsSL --retry 3 --connect-timeout 12 --max-time 90 -o "$WORK"/setup.sh https://mirror.pixl.xin/download/setup.sh; then
     # setup.sh 只认位置参数 $1(不读 SUB_LINK 环境变量),按前缀自动识别协议
     # ⚠️ 本脚本开头已校验 EUID=0, 这里**不要再套 sudo**: 精简系统/root 直登的机器上
     # 可能根本没装 sudo, 套了会以 "sudo: command not found" 断在这一步(setup.sh 自己会处理权限)。
     if [[ -n "$SHARE_LINK" ]]; then
-      bash /tmp/setup.sh "$SHARE_LINK"
+      SUB_LINK="$SHARE_LINK" bash "$WORK"/setup.sh
     else
-      bash /tmp/setup.sh
+      bash "$WORK"/setup.sh
     fi
   else
-    echo "!! 订阅脚本下载失败，跳过此步" >&2
+    echo "!! 节点已启动，但订阅脚本下载失败。请单独重试订阅转换。" >&2
+    exit 1
   fi
 fi
 
-# ========== 17. 恢复自动更新(部署期间已暂停防占锁) ==========
-echo ""
-echo -e "${CYAN}===== 17. 恢复系统自动更新 =====${NC}"
-if [[ "$OS_FAMILY" == "debian" ]]; then
-    # || true: 镜像里没装 unattended-upgrades 时这行会失败, set -e 下会让脚本在"部署已完成"后
-    # 以 rc=1 静默退出(2026-10-29 实测), 用户看不到最后的分享/SSH 提醒
-    systemctl enable --now unattended-upgrades apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
-echo -e "${GREEN}>> 已恢复: unattended-upgrades + apt-daily 定时更新${NC}"
-else
-    systemctl enable --now packagekit dnf-automatic 2>/dev/null || true
-echo -e "${GREEN}>> 已恢复: packagekit + dnf-automatic${NC}"
-fi
-
-echo ""
 echo -e "${YELLOW}${BOLD}⚠️  SSH 访问提醒:${NC}"
 if [[ "$USER_CREATED" == "0" ]]; then
     echo -e "${YELLOW}⚠️  未创建新用户,请用 root 或已有用户登录${NC}"

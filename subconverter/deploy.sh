@@ -36,6 +36,17 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
+
+command -v flock >/dev/null || { echo "需要 util-linux (flock)" >&2; exit 1; }
+exec 8>/run/pixl-subscription.lock
+flock -n 8 || { echo "已有 subscription 任务正在运行，请稍后再试。" >&2; exit 1; }
+WORK=$(mktemp -d /tmp/pixl-subscription.XXXXXXXX)
+trap 'rm -rf -- "$WORK"' EXIT
+
+if [[ -e /etc/nginx/conf.d/subscription.conf && ${PIXL_REPLACE:-0} != 1 ]]; then
+ echo "已有订阅服务，本次未覆盖。确认更换地址后可手动指定 PIXL_REPLACE=1。" >&2
+ exit 1
+fi
 APP_DIR=/opt/subconverter
 SRV_PORT=31001       # 后端内部端口(仅 127.0.0.1)
 WEB_PORT=51200       # 对外 HTTPS 端口(可交互修改, 默认避开 443 网站冲突)
@@ -135,20 +146,16 @@ pkg_install() {
     fi
   fi
 
-  # 先停掉常见的锁占用者 (unattended-upgrades 最多浪费80秒)
-  if systemctl is-active --quiet unattended-upgrades 2>/dev/null; then
-    log_progress "      (暂停 unattended-upgrades, 装完恢复...)"
-    systemctl stop unattended-upgrades 2>/dev/null || true
-  fi
-  if [ -f /var/lib/dpkg/lock-frontend ] || [ -f /var/lib/dpkg/lock ]; then
-    log_progress "      (等待已占用的包管理器锁释放...)"
-    while fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock 2>/dev/null; do sleep 2; done
-  fi
-
+  local wait_s=0
+  while fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock >/dev/null 2>&1; do
+    if ((wait_s>=180)); then echo "包管理器锁等待超时，请稍后重试" >&2; return 1; fi
+    sleep 2
+    wait_s=$((wait_s+2))
+  done
   log_progress "      (下载+安装中, 视网速可能需要1-10分钟...)"
   while [ "$n" -lt 8 ]; do
     n=$((n+1))
-    timeout 600 $PM_INSTALL $PMOPTS $pkgs </dev/null; rc=$?
+    rc=0; timeout 600 $PM_INSTALL $PMOPTS $pkgs </dev/null || rc=$?
     # 安装后直接检查二进制是否存在 (不用 command -v, sudo PATH 可能不含 sbin)
     PKG_OK=1
     for _pkg in $pkgs; do
@@ -161,7 +168,7 @@ pkg_install() {
     if [ "$PKG_OK" = "1" ]; then
       log_progress "      $pkgs 安装完成"
       # 恢复之前暂停的服务
-      systemctl start unattended-upgrades 2>/dev/null || true
+      :
       return 0
     fi
     if [ "$rc" -eq 124 ]; then
@@ -227,9 +234,9 @@ install_certbot_pip() {
         SB_VER=$(curl -fsSL --max-time 30 https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest 2>/dev/null | jq -r .tag_name 2>/dev/null)
         SB_ASSET=$(curl -fsSL --max-time 30 https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest 2>/dev/null | jq -r ".assets[].name" 2>/dev/null | grep -E "^cpython-3\.11\..*x86_64-unknown-linux-gnu-install_only\.tar\.gz$" | head -1)
         if [ -n "$SB_ASSET" ]; then
-          curl -fSL --max-time 300 -o /tmp/py311.tgz "https://github.com/astral-sh/python-build-standalone/releases/download/$SB_VER/$SB_ASSET" 2>/dev/null || true
-          mkdir -p /opt/python3.11 && tar xzf /tmp/py311.tgz -C /opt/python3.11 --strip-components=1 2>/dev/null || true
-          rm -f /tmp/py311.tgz
+          curl -fSL --max-time 300 -o "$WORK"/py311.tgz "https://github.com/astral-sh/python-build-standalone/releases/download/$SB_VER/$SB_ASSET" 2>/dev/null || true
+          mkdir -p /opt/python3.11 && tar xzf "$WORK"/py311.tgz -C /opt/python3.11 --strip-components=1 2>/dev/null || true
+          rm -f "$WORK"/py311.tgz
         fi
         [ -x /opt/python3.11/bin/python3.11 ] && PY=/opt/python3.11/bin/python3.11
       fi
@@ -563,9 +570,9 @@ if port_listen_line 80 >/dev/null && ! systemctl is-active --quiet nginx 2>/dev/
 fi
 
 # ---------- 4. 随机 base64 路径 ----------
-B64PATH="$(head -c 18 /dev/urandom | base64 | tr -d '=\n' | tr '/+' '_-')"
+# Generate a uniform 64-character token after Python is ready.
 echo ""
-echo -e "${CYAN}[4]${NC} 已生成随机 base64 路径: ${MAGENTA}/$B64PATH${NC}"
+echo -e "${CYAN}[4]${NC} 准备生成独立订阅地址${NC}"
 
 # ---------- 5. 依赖 (仅 nginx + python3) ----------
 echo ""
@@ -610,6 +617,44 @@ if [ -z "$PYTHON_BIN" ]; then
   echo "[X] 找不到可用的 python3 (需 >=3.7)" >&2
   exit 1
 fi
+B64PATH=$("$PYTHON_BIN" -c 'import secrets,string; print("".join(secrets.choice(string.ascii_lowercase+string.digits) for _ in range(64)))')
+[[ "$B64PATH" =~ ^[a-z0-9]{64}$ ]] || exit 1
+mkdir -p /var/backups
+
+# Back up only application files that this installer owns. Never remove a system directory.
+snap=$(mktemp -d /var/backups/pixl-subconverter.XXXXXXXX)
+paths=(/opt/subconverter/server.py /opt/subconverter/config.json /etc/systemd/system/subconverter.service /etc/nginx/conf.d/subscription.conf /etc/nginx/conf.d/sub-acme.conf /etc/nginx/ssl/{ip,sub}.{crt,key} /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf)
+for p in "${paths[@]}"; do
+  if [[ -e "$p" || -L "$p" ]]; then mkdir -p "$snap$(dirname "$p")"; cp -a "$p" "$snap$p"; fi
+done
+active=0; systemctl is-active --quiet subconverter && active=1
+enabled=0; systemctl is-enabled --quiet subconverter && enabled=1
+restore_app() {
+  local rc=$?
+  trap - EXIT
+  set +e
+  if ((rc)); then
+    echo "部署失败，恢复 subconverter 配置。备份 $snap" >&2
+    ((active)) || systemctl stop subconverter
+    ((enabled)) || systemctl disable subconverter
+    for p in "${paths[@]}"; do
+      if [[ -e "$snap$p" || -L "$snap$p" ]]; then
+        cp -a --remove-destination "$snap$p" "$p" || echo "请手动恢复 $p" >&2
+      else
+        rm -f -- "$p"
+      fi
+    done
+    systemctl daemon-reload
+    ((active)) && systemctl restart subconverter
+    nginx -t && systemctl reload nginx
+  fi
+  rm -rf -- "$WORK"
+  exit "$rc"
+}
+trap restore_app EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+echo "部署前备份 $snap"
 log_progress "  [OK] 基础环境就绪 (nginx + $PYTHON_BIN)"
 
 # nginx 运行目录兜底(2026-09-28): 精简镜像/云主机常缺 /var/log/nginx, 于是 nginx 起不来并报
@@ -668,16 +713,21 @@ fi
 
 # ---------- 6. 应用目录 ----------
 mkdir -p "$APP_DIR"
-cp "$SCRIPT_DIR/server.py" "$APP_DIR/server.py"
-{
-  printf '{\n'
-  [ -n "$RAW_VLESS" ] && printf '  "rawVlessUrl": "%s",\n' "$RAW_VLESS"
-  [ -n "$RAW_HY2" ] && printf '  "rawHy2Url": "%s",\n' "$RAW_HY2"
-  printf '  "port": %s\n' "$SRV_PORT"
-  printf '}\n'
-} > "$APP_DIR/config.json"
-chmod 644 "$APP_DIR/config.json" "$APP_DIR/server.py"
-
+install -m 644 "$SCRIPT_DIR/server.py" "$APP_DIR/server.py"
+RAW_VLESS="$RAW_VLESS" RAW_HY2="$RAW_HY2" "$PYTHON_BIN" - "$APP_DIR" "$SRV_PORT" <<'PYCFG'
+import json,sys,os,tempfile
+os.chdir(sys.argv[1])
+fd,name=tempfile.mkstemp(dir='.')
+with os.fdopen(fd,'w') as out:
+    json.dump(dict(rawVlessUrl=os.environ['RAW_VLESS'],rawHy2Url=os.environ['RAW_HY2'],port=int(sys.argv[2])),out)
+try:
+    import server
+    server.CONFIG_PATH=name
+    server.get_configs()
+    os.replace(name,'config.json')
+finally:
+    if os.path.exists(name): os.unlink(name)
+PYCFG
 # ---------- 6.5 提前放行 80 端口 (LE HTTP-01 验证需要; 否则首次部署证书必失败) ----------
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
   ufw allow 80/tcp >/dev/null 2>&1
@@ -698,13 +748,13 @@ ensure_acme() {
     return 0
   fi
   log_progress "   (从镜像安装 acme.sh)"
-  rm -rf /tmp/acme.sh-src /tmp/acme.sh.tar.gz
-  mkdir -p /tmp/acme.sh-src
+  rm -rf "$WORK"/acme.sh-src "$WORK"/acme.sh.tar.gz
+  mkdir -p "$WORK"/acme.sh-src
   curl -fSL --retry 2 --retry-delay 2 --connect-timeout 15 --max-time 120 \
-    -o /tmp/acme.sh.tar.gz https://mirror.notebase.cn/bundle/tools/acme.sh.tar.gz || return 1
-  tar tzf /tmp/acme.sh.tar.gz >/dev/null 2>&1 || return 1
-  tar xzf /tmp/acme.sh.tar.gz -C /tmp/acme.sh-src --no-same-owner || return 1
-  src=$(find /tmp/acme.sh-src -name acme.sh -type f | head -1 || true)
+    -o "$WORK"/acme.sh.tar.gz https://mirror.pixl.xin/bundle/tools/acme.sh.tar.gz || return 1
+  tar tzf "$WORK"/acme.sh.tar.gz >/dev/null 2>&1 || return 1
+  tar xzf "$WORK"/acme.sh.tar.gz -C "$WORK"/acme.sh-src --no-same-owner || return 1
+  src=$(find "$WORK"/acme.sh-src -name acme.sh -type f | head -1 || true)
   [ -n "$src" ] || return 1
   # --install 只在当前目录找 acme.sh，必须先进入解压目录
   ( cd "$(dirname "$src")" && ./acme.sh --install --home /root/.acme.sh ) || return 1
@@ -854,6 +904,7 @@ server {
     server_name _;
 
     location = /$B64PATH {
+        access_log off;
         limit_req zone=subconv burst=10 nodelay;
         proxy_pass http://127.0.0.1:$SRV_PORT;
         proxy_set_header Host \$host;
@@ -861,6 +912,7 @@ server {
     }
     # 小火箭 conf 带名字的路径(2026-11-03): /P.conf、/P/<名字>.conf、/P.conf/<名字>; 名字不参与任何逻辑, 仅用于小火箭显示
     location ~ "^/$B64PATH(\.conf(/[^/]+)?|/[^/]+\.conf)\$" {
+        access_log off;
         limit_req zone=subconv burst=10 nodelay;
         proxy_pass http://127.0.0.1:$SRV_PORT;
         proxy_set_header Host \$host;
@@ -878,6 +930,7 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
 
     location = /$B64PATH {
+        access_log off;
         limit_req zone=subconv burst=10 nodelay;
         proxy_pass http://127.0.0.1:$SRV_PORT;
         proxy_set_header Host \$host;
@@ -885,6 +938,7 @@ server {
     }
     # 小火箭 conf 带名字的路径(2026-11-03): /P.conf、/P/<名字>.conf、/P.conf/<名字>; 名字不参与任何逻辑, 仅用于小火箭显示
     location ~ "^/$B64PATH(\.conf(/[^/]+)?|/[^/]+\.conf)\$" {
+        access_log off;
         limit_req zone=subconv burst=10 nodelay;
         proxy_pass http://127.0.0.1:$SRV_PORT;
         proxy_set_header Host \$host;
@@ -917,6 +971,7 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
 
     location = /$B64PATH {
+        access_log off;
         limit_req zone=subconv burst=10 nodelay;
         proxy_pass http://127.0.0.1:$SRV_PORT;
         proxy_set_header Host \$host;
@@ -924,6 +979,7 @@ server {
     }
     # 小火箭 conf 带名字的路径(2026-11-03): /P.conf、/P/<名字>.conf、/P.conf/<名字>; 名字不参与任何逻辑, 仅用于小火箭显示
     location ~ "^/$B64PATH(\.conf(/[^/]+)?|/[^/]+\.conf)\$" {
+        access_log off;
         limit_req zone=subconv burst=10 nodelay;
         proxy_pass http://127.0.0.1:$SRV_PORT;
         proxy_set_header Host \$host;
@@ -936,7 +992,8 @@ EOF
 esac
 
 ensure_nginx_dirs   # 写配置后重启前再兜一次(同"缺目录"问题, 免得 nginx -t 就读不到 error_log)
-nginx -t && systemctl restart nginx 2>/dev/null || true
+nginx -t || exit 1
+systemctl restart nginx || exit 1
 sleep 1
 if ! systemctl is-active nginx >/dev/null 2>&1; then
   NGX_ERR2=$(journalctl -u nginx -n 10 --no-pager 2>&1 || true)
@@ -974,7 +1031,7 @@ if [ ! -f /etc/systemd/system/subconverter.service ]; then
 fi
 systemctl daemon-reload
 systemctl enable --now subconverter.service >/dev/null 2>&1 || true
-systemctl restart subconverter.service >/dev/null 2>&1 || true
+systemctl restart subconverter.service || exit 1
 sleep 2
 if ! systemctl is-active subconverter >/dev/null 2>&1; then
   echo "[X] subconverter 服务启动失败, 日志如下:" >&2
@@ -1048,6 +1105,8 @@ fi
 CHK404=$(curl -sk --max-time 10 -o /dev/null -w "%{http_code}" "https://127.0.0.1:$WEB_PORT/" || true)
 [ "$CHK404" = "404" ] && echo "   [OK] 其他路径返回 404, 防扫描生效" || echo "   [注意] 其他路径返回 ${CHK404:-000}"
 
+curl -kfSs --max-time 8 "https://127.0.0.1:$WEB_PORT/$B64PATH/RuleGlobal.conf" -o "$WORK/check.conf"
+grep -q '^FINAL,PROXY' "$WORK/check.conf" || { echo "小火箭配置自检失败" >&2; exit 1; }
 # ---------- 12. 输出 ----------
 echo ""
 echo -e "${CYAN}${BOLD}======================================================${NC}"
@@ -1068,14 +1127,14 @@ fi
 # ---------- 12.6 小火箭规则配置链接(旁路) ----------
 # 同样只在真实探测 200 时打印; 失败静默跳过。
 if [ "$MODE" = "2" ]; then SR_BASE="$BASE_URL_HTTP"; else SR_BASE="$BASE_URL"; fi
-SR_NAME="Shadowrocket"   # 小火箭里显示的规则名(取 URL 最后一段, 需以 .conf 结尾才走 conf 路由)
+SR_NAME="RuleGlobal"   # 小火箭里显示的规则名(取 URL 最后一段, 需以 .conf 结尾才走 conf 路由)
 SR_CODE=$(curl -sk --max-time 6 -o /dev/null -w "%{http_code}" \
-  "$SR_BASE/$B64PATH/$SR_NAME.conf" 2>/dev/null || true)
+  "https://127.0.0.1:$WEB_PORT/$B64PATH/$SR_NAME.conf" 2>/dev/null || true)
 if [ "$SR_CODE" = "200" ]; then
   echo ""
   echo -e "  ${GREEN}📱 小火箭(Shadowrocket)规则配置${NC}:"
   echo -e "    ${MAGENTA}${BOLD}$SR_BASE/$B64PATH/$SR_NAME.conf${NC}"
-  echo -e "    ${YELLOW}(小火箭要两条: 节点用上面的订阅链接导入, 规则用这条 conf, 规则名显示为 Shadowrocket; 想改名就把链接最后的 Shadowrocket 换成别的, 保留 .conf 结尾)${NC}"
+  echo -e "    ${YELLOW}(小火箭要两条: 节点用上面的订阅链接导入, 规则用这条 conf, 规则名为 RuleGlobal.conf)${NC}"
 fi
 echo ""
 echo -e "  ${CYAN}支持客户端:${NC}"

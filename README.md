@@ -34,7 +34,7 @@ Converts VLESS / Hysteria2 node links into subscription configs for common clien
 - On completion it prints the subscription URL, the `?mode=rules` URL, and the Shadowrocket rule-config URL (**it stays silent if detection fails**, so deployment is not affected)
 
 ```bash
-curl -fsSL -o /tmp/setup.sh https://mirror.notebase.cn/download/setup.sh && sudo bash /tmp/setup.sh
+curl -fsSL -o /tmp/setup.sh https://mirror.pixl.xin/download/setup.sh && sudo bash /tmp/setup.sh
 # On images/containers without sudo and where you are already root, drop the trailing sudo:
 # the script checks its own privileges and tells you to use `su -` if neither root nor sudo is available.
 ```
@@ -49,9 +49,9 @@ After deployment the script prints a subscription URL with a **random path** (to
 | Clash / Mihomo / Stash / Clash Verge | `<sub>` | Returns YAML based on UA |
 | v2rayN and other generic clients | `<sub>` | Returns a Base64 subscription (VLESS + Hysteria2) |
 | **Shadowrocket · node subscription** | `<sub>` | **Use this one to import nodes**: Hysteria2 must be imported as a URI subscription (the `.conf` node line cannot express port hopping or authentication semantics) |
-| **Shadowrocket · rule config** | `<sub>?target=conf` | Rule config (comment-free version); add `&raw=1` for the original with comments |
+| **Shadowrocket · rule config** | `<sub>/RuleGlobal.conf` | Routing profile with mirrored rule lists |
 
-**Correct Shadowrocket setup = two URLs**: the node subscription uses `<sub>`, the rule config uses `<sub>?target=conf`.
+**Correct Shadowrocket setup = two URLs**: the node subscription uses `<sub>`, the rule config uses `<sub>/RuleGlobal.conf`.
 (Shadowrocket uses the last URL segment as the config name; import the two separately so they do not overwrite each other. Do not use the `.conf` URL as a node subscription.)
 
 **To use rule-set routing**: replace `<sub>` in both URLs with `<sub>?mode=rules`. The nodes are identical; only the routing rules come from the rule set.
@@ -76,7 +76,7 @@ Deploys a sing-box node on a fresh VPS with an interactive protocol choice:
 - Supports Debian / Ubuntu / Rocky / AlmaLinux, amd64 / arm64
 
 ```bash
-curl -fsSL -o /tmp/hy2.sh https://mirror.notebase.cn/bundle/hy2.sh && sudo bash /tmp/hy2.sh
+curl -fsSL -o /tmp/hy2.sh https://mirror.pixl.xin/bundle/hy2.sh && sudo bash /tmp/hy2.sh
 ```
 
 ## 3. PVE VM creation (nexus.sh)
@@ -89,16 +89,16 @@ Creates a new virtual machine (QEMU/KVM) on a PVE host:
 - Grows the system disk only (never shrinks); supports multiple distributions
 
 ```bash
-curl -fsSL -o /tmp/nexus.sh https://mirror.notebase.cn/download/nexus.sh && sudo bash /tmp/nexus.sh
+curl -fsSL -o /tmp/nexus.sh https://mirror.pixl.xin/download/nexus.sh && sudo bash /tmp/nexus.sh
 ```
 
 ## 4. Web panel (panel/)
 
-If you do not want a terminal, or you are on a phone: open <https://deploy.notebase.cn>, enter the IP / port / account (or a private key), choose a script and run it. Logs stream back live, and the panel extracts the subscription URLs, labels their purpose, and lets you copy them.
+If you do not want a terminal, or you are on a phone: open <https://page.pixl.xin>, enter the IP / port / account (or a private key), choose a script and run it. Logs stream back live, and the panel extracts the subscription URLs, labels their purpose, and lets you copy them.
 
 - Runs on Cloudflare Workers; **nothing needs to be installed locally**, and it works in a mobile browser
 - Only runs the two scripts above (node deployment / subscription conversion); the script URLs are fixed on the server, and the panel cannot execute arbitrary commands
-- Passwords are used once and never stored; after a refresh a 6-hour AES-GCM ticket in your own browser keeps the log view alive
+- SSH credentials stay in the current page as a short-lived encrypted ticket. Reloading clears the connection. Online conversion hosts node profiles for 90 days.
 - The public instance allows 5 runs per IP per day (self-host it to change quotas/tokens in `wrangler.toml`)
 
 Self-host:
@@ -108,6 +108,7 @@ cd panel
 npm install
 npx wrangler deploy
 npx wrangler secret put TICKET_KEY         # openssl rand -hex 32
+npx wrangler secret put TURNSTILE_SECRET   # configure your own site key first
 ```
 
 For details (public/private mode, quotas, custom domain, limitations), see [panel/README.md](panel/README.md).
@@ -115,7 +116,7 @@ For details (public/private mode, quotas, custom domain, limitations), see [pane
 ## Security notes
 
 - **This repository contains no keys, passwords, or credentials.** All passwords, node secrets, and certificates are generated on the target at deploy time (`openssl rand` / `certbot`).
-- `mirror.notebase.cn` is a public distribution endpoint and requires no authentication.
+- `mirror.pixl.xin` is a public distribution endpoint and requires no authentication.
 - Note: Let's Encrypt limits issuance to 5 certificates per IP per 7 days; repeated reinstall tests can hit the rate limit (the script falls back to a self-signed certificate).
 - Read the source before you run any one-click script.
 

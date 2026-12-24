@@ -1,6 +1,6 @@
 #!/bin/bash
 # sing-box 节点一键部署引导 (HY2 / VLESS)
-# 用法: curl -fsSL -o /tmp/hy2.sh https://mirror.notebase.cn/bundle/hy2.sh && sudo bash /tmp/hy2.sh
+# 用法: curl -fsSL -o /tmp/hy2.sh https://mirror.pixl.xin/bundle/hy2.sh && sudo bash /tmp/hy2.sh
 # 流程: 检查/条件更新部署包(有新版才重下) → 解压 → 运行 install.sh
 # 想强制重新下载: rm -f /tmp/hy2-bundle.tar.gz 再跑
 set -euo pipefail
@@ -24,8 +24,10 @@ command -v tar >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 || {
   exit 1
 }
 
-PKG=/tmp/hy2-bundle.tar.gz
-URL="https://mirror.notebase.cn/bundle/hy2-bundle.tar.gz"
+TMP=$(mktemp -d /tmp/pixl-node.XXXXXXXX)
+trap 'rm -rf -- "$TMP"' EXIT
+PKG="$TMP/hy2-bundle.tar.gz"
+URL="https://mirror.pixl.xin/bundle/hy2-bundle.tar.gz"
 
 echo "=============================================="
 echo "   sing-box 节点一键部署 (HY2 / VLESS)"
@@ -61,27 +63,10 @@ fetch_pkg() {
   return 1
 }
 
-echo "[1/2] 检查/更新部署包..."
-if [[ -s "$PKG" ]] && tar tzf "$PKG" >/dev/null 2>&1; then
-  if fetch_pkg "$PKG" 1; then
-    echo "  部署包已就绪 ($(du -h "$PKG" 2>/dev/null | cut -f1)，有新版本会自动更新)"
-  else
-    echo "  更新失败，沿用本机已有的完整包"
-  fi
-else
-  echo "  下载部署包 (约24MB, 请稍候)..."
-  rm -f "$PKG"
-  if ! fetch_pkg "$PKG" 0; then
-    echo "[X] 部署包下载失败。检查能不能打开: $URL" >&2
-    exit 1
-  fi
-  echo "  部署包已就绪 ($(du -h "$PKG" | cut -f1))"
-fi
-
-tar tzf "$PKG" >/dev/null 2>&1 || { echo "[X] 部署包损坏，删掉 /tmp/hy2-bundle.tar.gz 后重跑" >&2; exit 1; }
-
-echo "[2/2] 解压并启动部署..."
-rm -rf /tmp/hy2-bundle
-tar xzf "$PKG" -C /tmp --no-same-owner
-
-exec bash /tmp/hy2-bundle/install.sh
+echo "[1/2] 下载部署包"
+fetch_pkg "$PKG" 0 || { echo "下载失败，未修改节点配置" >&2; exit 1; }
+echo "0416eb5a3f82fcdda5b9af83169e265fc923edacf77f11178e9822a3834f5059  $PKG" | sha256sum -c - || { echo "部署包摘要不一致，请重新下载引导脚本" >&2; exit 1; }
+echo "[2/2] 解压并启动部署"
+tar xzf "$PKG" -C "$TMP" --no-same-owner
+bash -n "$TMP/hy2-bundle/install.sh"
+bash "$TMP/hy2-bundle/install.sh"

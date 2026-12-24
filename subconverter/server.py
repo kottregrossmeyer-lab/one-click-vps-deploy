@@ -46,12 +46,12 @@ CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.j
 DNS = {
     # bootstrap 只用来解析 mirror/节点名(拉规则集之前)。2026-11-21 换成 119.29.29.29(腾讯 DNSPod 公共 DNS)。
     # 原来用的火山引擎公共 DNS 对权威在 Cloudflare/AWS 上的域名(cloudflare.com、本域)冷查询一律超时
-    # → 客户端启动时报 'lookup mirror.notebase.cn: context deadline exceeded'。
+    # → 客户端启动时报 'lookup mirror.pixl.xin: context deadline exceeded'。
     'bootstrap': '119.29.29.29', 'remote': '8.8.8.8',
     'adgServer': 'dns.alidns.com', 'adgPort': 443, 'adgPath': '/dns-query',
 }
-DASHBOARD_URL = 'https://mirror.notebase.cn/download/singbox-ui.zip'
-RULE_SERVER = 'https://mirror.notebase.cn/rules'  # GEOIP 兜底库(自托管, IP→国家映射, 相对稳定)
+DASHBOARD_URL = 'https://mirror.pixl.xin/download/singbox-ui.zip'
+RULE_SERVER = 'https://mirror.pixl.xin/rules'  # GEOIP 兜底库(自托管, IP→国家映射, 相对稳定)
 
 # ─────────────────────────────────────────────────────────────
 # 规则集模式(唯一模式; 硬编码已全部剔除)
@@ -77,7 +77,7 @@ RULES_PROXY_DOMAIN_SETS = ['github', 'openai', 'telegram']   # 单项即标量: 
 #    ⚠️ 必须与 CF worker sub-rules(~/rule.worker.js 的 SHADOWROCKET_CONF)**逐字节一致** ——
 #       同一天改的, 以后两边一起改; 校验 = 比对两边生成的小火箭配置 md5。
 #    ⚠️ `raw` 参数保留兼容: 现在与默认返回同一份(老 raw=1 = 上游原文 + 注入节点行)。
-SHADOWROCKET_CONF = NL.join([
+LEGACY_CONF = NL.join([
     "[General]",
     "direct-dns-server = https://dns.alidns.com/dns-query,https://doh.pub/dns-query",
     "skip-proxy = 192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,localhost,.local,captive.apple.com,.ccb.com,.abchina.com.cn,.psbc.com,www.baidu.com,www.163.com",
@@ -150,6 +150,7 @@ SHADOWROCKET_CONF = NL.join([
     "[MITM]",
     "hostname = *.google.cn"
 ]) + NL
+SHADOWROCKET_CONF = '[General]\ndirect-dns-server = https://dns.alidns.com/dns-query,https://doh.pub/dns-query\nskip-proxy = 192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,localhost,.local,captive.apple.com,.ccb.com,.abchina.com.cn,.psbc.com,www.baidu.com,www.163.com\ntun-excluded-routes = 10.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 255.255.255.255/32, 239.255.255.250/32, ff02::fb/128\ndns-server = tls://1.1.1.1,tls://8.8.8.8\nfallback-dns-server = tls://8.8.4.4,tls://1.0.0.1\nipv6 = false\nprefer-ipv6 = false\ndns-direct-system = false\nicmp-auto-reply = true\nalways-reject-url-rewrite = false\nprivate-ip-answer = true\ndns-direct-fallback-proxy = true\nhijack-dns = 8.8.8.8:53,8.8.4.4:53\nudp-policy-not-supported-behaviour = REJECT\nblock-quic = all-proxy\n\n[Rule]\nDOMAIN,mirror.pixl.xin,DIRECT\nDOMAIN,page.pixl.xin,DIRECT\nDOMAIN,mirrors.pixl.xin,DIRECT\nDOMAIN-SUFFIX,perfops.cloudflareperf.com,DIRECT\nDOMAIN-SUFFIX,byte-test.com,DIRECT\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/private.list,DIRECT\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/microsoft-cn.list,DIRECT\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/apple-cn.list,DIRECT\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/apple.list,DIRECT\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/google-play.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/google.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/youtube.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/openai.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/anthropic.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/category-ai-chat-!cn.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/github.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/docker.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/telegram.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/discord.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/twitter.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/facebook.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/instagram.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/microsoft.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/netflix.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/disney.list,PROXY\nDOMAIN-SUFFIX,litix.io,PROXY\nDOMAIN-SUFFIX,discomax.com,PROXY\nDOMAIN-SUFFIX,brightline.tv,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/hbo.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/spotify.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/tiktok.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/paypal.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/steam-cn.list,DIRECT\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/steam.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/epicgames.list,PROXY\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/bilibili.list,DIRECT\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/cn.list,DIRECT\nGEOIP,CN,DIRECT\nRULE-SET,https://mirror.pixl.xin/rules/shadowrocket/geolocation-!cn.list,PROXY\nFINAL,PROXY\n\n[Host]\n*.apple.com = server:system\n*.icloud.com = server:system\nlocalhost = 127.0.0.1\n'
 SHADOWROCKET_CACHE_TTL = 3600
 
 
@@ -818,9 +819,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # 与模式无关(两条链接都能用); ?raw=1 返回原样+注入节点行。拉不到上游会自动退回最小配置。
             if target in ('conf', 'shadowrocket') or _is_sr_conf_path(self.path):
                 # Content-Disposition: 小火箭下载时用它当本地文件名(2026-09-28); 中文名走 RFC 5987:
-                #   attachment; filename="unified.conf"; filename*=UTF-8''%E7%BB%9F%E4%B8%80%E8%AE%A2%E9%98%85.conf
-                self._respond(200, get_shadowrocket(c, raw=(qs.get('raw', [''])[0] == '1')), 'text/plain',
-                              {'Content-Disposition': 'attachment; filename="unified.conf"'})
+                #   attachment; filename="RuleGlobal.conf"; filename*=UTF-8''%E7%BB%9F%E4%B8%80%E8%AE%A2%E9%98%85.conf
+                legacy = urlparse(self.path).path.lower().endswith(('/shadowrocket.conf','/legacy.conf'))
+                self._respond(200, LEGACY_CONF if legacy else get_shadowrocket(c, raw=(qs.get('raw', [''])[0] == '1')), 'text/plain',
+                              {'Content-Disposition': 'attachment; filename="RuleGlobal.conf"'})
                 return
 
             # sing-box (router=1 输出 auto_redirect; ⚠️ 不再写 stack —— 1.15 弃用 / 1.17 移除)
