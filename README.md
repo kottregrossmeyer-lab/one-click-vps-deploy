@@ -34,7 +34,7 @@ Converts VLESS / Hysteria2 node links into subscription configs for common clien
 - On completion it prints the subscription URL, the `?mode=rules` URL, and the Shadowrocket rule-config URL (**it stays silent if detection fails**, so deployment is not affected)
 
 ```bash
-curl -fsSL -o /tmp/setup.sh https://mirror.pixl.xin/download/setup.sh && sudo bash /tmp/setup.sh
+curl -fsSL -o /tmp/setup.sh https://hub.pixl.xin/download/setup.sh && sudo bash /tmp/setup.sh
 # On images/containers without sudo and where you are already root, drop the trailing sudo:
 # the script checks its own privileges and tells you to use `su -` if neither root nor sudo is available.
 ```
@@ -76,7 +76,7 @@ Deploys a sing-box node on a fresh VPS with an interactive protocol choice:
 - Supports Debian / Ubuntu / Rocky / AlmaLinux, amd64 / arm64
 
 ```bash
-curl -fsSL -o /tmp/hy2.sh https://mirror.pixl.xin/bundle/hy2.sh && sudo bash /tmp/hy2.sh
+curl -fsSL -o /tmp/hy2.sh https://hub.pixl.xin/bundle/hy2.sh && sudo bash /tmp/hy2.sh
 ```
 
 ## 3. PVE VM creation (nexus.sh)
@@ -89,7 +89,7 @@ Creates a new virtual machine (QEMU/KVM) on a PVE host:
 - Grows the system disk only (never shrinks); supports multiple distributions
 
 ```bash
-curl -fsSL -o /tmp/nexus.sh https://mirror.pixl.xin/download/nexus.sh && sudo bash /tmp/nexus.sh
+curl -fsSL -o /tmp/nexus.sh https://hub.pixl.xin/download/nexus.sh && sudo bash /tmp/nexus.sh
 ```
 
 ## 4. Web panel (panel/)
@@ -116,7 +116,7 @@ For details (public/private mode, quotas, custom domain, limitations), see [pane
 ## Security notes
 
 - **This repository contains no keys, passwords, or credentials.** All passwords, node secrets, and certificates are generated on the target at deploy time (`openssl rand` / `certbot`).
-- `mirror.pixl.xin` is a public distribution endpoint and requires no authentication.
+- `hub.pixl.xin` is a public distribution endpoint and requires no authentication.
 - Note: Let's Encrypt limits issuance to 5 certificates per IP per 7 days; repeated reinstall tests can hit the rate limit (the script falls back to a self-signed certificate).
 - Read the source before you run any one-click script.
 

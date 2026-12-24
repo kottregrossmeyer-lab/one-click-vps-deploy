@@ -1,6 +1,6 @@
 #!/bin/bash
 # sing-box 节点一键部署引导 (HY2 / VLESS)
-# 用法: curl -fsSL -o /tmp/hy2.sh https://mirror.pixl.xin/bundle/hy2.sh && sudo bash /tmp/hy2.sh
+# 用法: curl -fsSL -o /tmp/hy2.sh https://hub.pixl.xin/bundle/hy2.sh && sudo bash /tmp/hy2.sh
 # 流程: 检查/条件更新部署包(有新版才重下) → 解压 → 运行 install.sh
 # 想强制重新下载: rm -f /tmp/hy2-bundle.tar.gz 再跑
 set -euo pipefail
@@ -27,7 +27,7 @@ command -v tar >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 || {
 TMP=$(mktemp -d /tmp/pixl-node.XXXXXXXX)
 trap 'rm -rf -- "$TMP"' EXIT
 PKG="$TMP/hy2-bundle.tar.gz"
-URL="https://mirror.pixl.xin/bundle/hy2-bundle.tar.gz"
+URL="https://hub.pixl.xin/bundle/hy2-bundle.tar.gz"
 
 echo "=============================================="
 echo "   sing-box 节点一键部署 (HY2 / VLESS)"
@@ -65,7 +65,7 @@ fetch_pkg() {
 
 echo "[1/2] 下载部署包"
 fetch_pkg "$PKG" 0 || { echo "下载失败，未修改节点配置" >&2; exit 1; }
-echo "0416eb5a3f82fcdda5b9af83169e265fc923edacf77f11178e9822a3834f5059  $PKG" | sha256sum -c - || { echo "部署包摘要不一致，请重新下载引导脚本" >&2; exit 1; }
+echo "000e72b2cafde8e6ae6e78a060f1256ebfae055a63682aae6475f627c12e27e0  $PKG" | sha256sum -c - || { echo "部署包摘要不一致，请重新下载引导脚本" >&2; exit 1; }
 echo "[2/2] 解压并启动部署"
 tar xzf "$PKG" -C "$TMP" --no-same-owner
 bash -n "$TMP/hy2-bundle/install.sh"

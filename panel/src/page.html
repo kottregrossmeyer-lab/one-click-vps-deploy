@@ -2961,7 +2961,7 @@ media.addEventListener('change',renderScheme);
 function commands(){
  const p=sudo?'sudo ':'';
  $('root').setAttribute('aria-pressed',!sudo);$('sudo').setAttribute('aria-pressed',sudo);
- $('installCode').innerHTML='(\n  <strong>file</strong>=$(mktemp) || exit 1\n  trap \'rm -f -- "$file"\' EXIT\n  <strong>curl</strong> -fsSL --retry 3 <span>https://mirror.pixl.xin/bundle/hy2.sh</span> -o "$file" &&\n  <strong>'+p+'bash</strong> "$file"\n)';
+ $('installCode').innerHTML='(\n  <strong>file</strong>=$(mktemp) || exit 1\n  trap \'rm -f -- "$file"\' EXIT\n  <strong>curl</strong> -fsSL --retry 3 <span>https://hub.pixl.xin/bundle/hy2.sh</span> -o "$file" &&\n  <strong>'+p+'bash</strong> "$file"\n)';
  $('statusCode').innerHTML='<strong>'+p+'systemctl</strong> status sing-box --no-pager';
  $('logsCode').innerHTML='<strong>'+p+'journalctl</strong> -u sing-box -n 50 -f';
 }

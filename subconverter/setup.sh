@@ -23,7 +23,7 @@ else
   exit 1
 fi
 
-URL="${BASE_URL:-https://mirror.pixl.xin/download}"
+URL="${BASE_URL:-https://hub.pixl.xin/download}"
 
 echo "=============================================="
 echo "   订阅转换服务 · 自动部署"
@@ -57,7 +57,7 @@ if [ "$ok" != "1" ]; then
 fi
 
 echo "[2/3] 解压..."
-echo "781e38528044e072242210e32138446e412dbec606dc62bf8b2bbad9ff8b4226  $PKG" | sha256sum -c - || { echo "部署包摘要不一致，请重新下载引导脚本" >&2; exit 1; }
+echo "3ae8ded458ba5394c72927866a6fe816fa6fe7bc125fc457959eb4e1b477f636  $PKG" | sha256sum -c - || { echo "部署包摘要不一致，请重新下载引导脚本" >&2; exit 1; }
 tar -xzf "$PKG" -C "$TMP" --no-same-owner deploy.sh server.py downgate.py
 cd "$TMP"
 bash -n deploy.sh

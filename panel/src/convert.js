@@ -5,8 +5,8 @@
 
 import yaml from 'js-yaml';
 
-const RULE_SERVER = 'https://mirror.pixl.xin/rules';
-const DASHBOARD_URL = 'https://mirror.pixl.xin/download/singbox-ui.zip';
+const RULE_SERVER = 'https://hub.pixl.xin/rules';
+const DASHBOARD_URL = 'https://hub.pixl.xin/download/singbox-ui.zip';
 const META_GEOSITE = ['private', 'cn', 'geolocation-!cn', 'category-ads-all', 'google', 'apple', 'microsoft', 'github', 'openai', 'telegram'];
 const META_GEOIP = ['private', 'cn', 'telegram'];
 const DUSTIN_SPECIAL = ['microsoft-cn', 'apple-cn'];

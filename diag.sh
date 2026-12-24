@@ -1,6 +1,6 @@
 #!/bin/bash
 # Notebase 服务器只读诊断脚本 (read-only, 不修改任何配置)
-# 用法: curl -fsSL https://mirror.pixl.xin/download/diag.sh | bash
+# 用法: curl -fsSL https://hub.pixl.xin/download/diag.sh | bash
 # 面板任务失败后也会自动调用它，把结论和修复建议打出来。
 set +e
 export LC_ALL=C 2>/dev/null || true
@@ -42,11 +42,11 @@ fi
 echo ""
 echo "== 镜像可达性 =="
 if have curl; then
-  CODE=$(curl -s -m 8 -o /dev/null -w '%{http_code}' https://mirror.pixl.xin/download/setup.sh 2>/dev/null)
-  if [ "$CODE" = "200" ]; then ok "mirror.pixl.xin 可达 (HTTP 200)"
+  CODE=$(curl -s -m 8 -o /dev/null -w '%{http_code}' https://hub.pixl.xin/download/setup.sh 2>/dev/null)
+  if [ "$CODE" = "200" ]; then ok "hub.pixl.xin 可达 (HTTP 200)"
   else
-    warn "mirror.pixl.xin 不可达 (HTTP ${CODE:-000})"
-    addfix "检查本机 DNS/出网; 临时代理或换网络: curl -v https://mirror.pixl.xin/download/setup.sh"
+    warn "hub.pixl.xin 不可达 (HTTP ${CODE:-000})"
+    addfix "检查本机 DNS/出网; 临时代理或换网络: curl -v https://hub.pixl.xin/download/setup.sh"
   fi
 else
   bad "缺少 curl"; addfix "安装 curl: (dnf install -y curl || apt-get install -y curl)"
@@ -59,7 +59,7 @@ if [ -r /etc/resolv.conf ]; then
   NS_LIST=$(grep -E '^[[:space:]]*nameserver' /etc/resolv.conf | awk '{print $2}' | tr '\n' ' ')
   info "resolv.conf nameserver: ${NS_LIST:-无}"
 fi
-DNS_DOMAINS="mirror.pixl.xin"
+DNS_DOMAINS="hub.pixl.xin"
 if [ -r /etc/os-release ]; then
   . /etc/os-release 2>/dev/null
   case "${ID:-}" in

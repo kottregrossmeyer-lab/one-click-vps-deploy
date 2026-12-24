@@ -751,7 +751,7 @@ ensure_acme() {
   rm -rf "$WORK"/acme.sh-src "$WORK"/acme.sh.tar.gz
   mkdir -p "$WORK"/acme.sh-src
   curl -fSL --retry 2 --retry-delay 2 --connect-timeout 15 --max-time 120 \
-    -o "$WORK"/acme.sh.tar.gz https://mirror.pixl.xin/bundle/tools/acme.sh.tar.gz || return 1
+    -o "$WORK"/acme.sh.tar.gz https://hub.pixl.xin/bundle/tools/acme.sh.tar.gz || return 1
   tar tzf "$WORK"/acme.sh.tar.gz >/dev/null 2>&1 || return 1
   tar xzf "$WORK"/acme.sh.tar.gz -C "$WORK"/acme.sh-src --no-same-owner || return 1
   src=$(find "$WORK"/acme.sh-src -name acme.sh -type f | head -1 || true)

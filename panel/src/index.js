@@ -177,7 +177,7 @@ function buildPayload(env, id, o, lang) {
   body.push(`SUDO=""; if [ "$(id -u)" -ne 0 ]; then SUDO="sudo -n -E"; fi`);
   if (o.script === 'diag') {
     body.push(`echo ">> [panel] ${T(lang, '只读诊断', 'read-only diagnosis')} ${id} @ $(hostname) / $(id -un)"`);
-    body.push(`if command -v curl >/dev/null 2>&1; then S=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 https://mirror.pixl.xin/download/diag.sh) && [ -n "$S" ] && printf '%s\\n' "$S" | $SUDO bash || echo "[X] ${T(lang, '无法下载诊断脚本 (mirror 不可达?)', 'failed to download diag.sh')}"; else echo "[X] ${T(lang, '目标机缺少 curl', 'curl missing on host')}"; fi`);
+    body.push(`if command -v curl >/dev/null 2>&1; then S=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 https://hub.pixl.xin/download/diag.sh) && [ -n "$S" ] && printf '%s\\n' "$S" | $SUDO bash || echo "[X] ${T(lang, '无法下载诊断脚本 (mirror 不可达?)', 'failed to download diag.sh')}"; else echo "[X] ${T(lang, '目标机缺少 curl', 'curl missing on host')}"; fi`);
   } else {
   const S = SCRIPTS[o.script], SRC = scriptUrl(env, o.script);
   body.push(`echo ">> [panel] ${T(lang, '任务', 'job')} ${id}: ${S.label}${o.dry ? T(lang, '（试运行：仅下载并检查语法）', ' (DRY RUN: download + syntax check only)') : ''} @ $(hostname) / $(id -un)"`);
@@ -186,7 +186,7 @@ function buildPayload(env, id, o, lang) {
   if (o.dry) {
     body.push(`bash -n $D/script.sh || exit 1; echo ">> [panel] ${T(lang, '语法检查通过', 'syntax OK')}"`, `head -c 400 $D/script.sh | head -8`);
     body.push(`echo ">> [panel] ${T(lang, '脚本里的交互提问（源码顺序）：', 'interactive prompts found in the script:')}"`, `grep -nE 'read -[a-z]* ?"|box_input "' $D/script.sh | sed 's/^/   /' | head -40 || true`);
-    if (o.script === 'hy2') body.push(`curl -fsSI --max-time 20 https://mirror.pixl.xin/bundle/hy2-bundle.tar.gz | head -4`);
+    if (o.script === 'hy2') body.push(`curl -fsSI --max-time 20 https://hub.pixl.xin/bundle/hy2-bundle.tar.gz | head -4`);
     body.push(`echo ">> [panel] ${T(lang, '试运行结束，未执行任何脚本内容', 'dry run finished, nothing was executed')}"`);
   } else {
     let ans;
@@ -255,7 +255,7 @@ async function status(t, off) {
 }
 async function diagnose(t, lang) {
   await using ssh = await sshConnect(fromTicket(t));
-  const cmd = rootsh(`if command -v curl >/dev/null 2>&1; then S=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 25 https://mirror.pixl.xin/download/diag.sh) && [ -n "$S" ] && printf '%s\\n' "$S" | bash || echo "[X] 无法下载诊断脚本 (mirror.pixl.xin 不可达?)"; else echo "[X] 目标机缺少 curl，无法下载诊断脚本"; fi`);
+  const cmd = rootsh(`if command -v curl >/dev/null 2>&1; then S=$(curl -fsSL --retry 2 --connect-timeout 10 --max-time 25 https://hub.pixl.xin/download/diag.sh) && [ -n "$S" ] && printf '%s\\n' "$S" | bash || echo "[X] 无法下载诊断脚本 (hub.pixl.xin 不可达?)"; else echo "[X] 目标机缺少 curl，无法下载诊断脚本"; fi`);
   const r = await ssh.exec(cmd);
   return { text: (dec(r.stdout) + dec(r.stderr)).trim() };
 }

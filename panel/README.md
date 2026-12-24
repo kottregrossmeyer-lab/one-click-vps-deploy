@@ -26,6 +26,6 @@ Online conversion stores generated profiles and node credentials in R2 for 90 da
 
 ## Client profiles
 
-The URL format is `/sub/<64 lowercase letters and numbers>` for online conversion or `/<64 lowercase letters and numbers>` on your server. Use `?target=clash`, `?target=singbox` or `?target=b64` to choose a format. Shadowrocket needs the subscription for nodes and `/RuleGlobal.conf` appended to the subscription for rules. `/Shadowrocket.conf` remains the legacy profile. The new lists are served from `mirror.pixl.xin/rules/shadowrocket/`. The default Clash and sing-box routing order and DNS policies are preserved.
+The URL format is `/sub/<64 lowercase letters and numbers>` for online conversion or `/<64 lowercase letters and numbers>` on your server. Use `?target=clash`, `?target=singbox` or `?target=b64` to choose a format. Shadowrocket needs the subscription for nodes and `/RuleGlobal.conf` appended to the subscription for rules. `/Shadowrocket.conf` remains the legacy profile. The new lists are served from `hub.pixl.xin/rules/shadowrocket/`. The default Clash and sing-box routing order and DNS policies are preserved.
 
 The panel runs only the packaged installation and diagnostic scripts. The setup launchers verify SHA-256 before extraction. When repackaging, update the pinned digest before publishing the matching launcher. The operator must secure the distribution origin independently.

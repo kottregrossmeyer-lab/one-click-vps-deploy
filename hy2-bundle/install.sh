@@ -119,7 +119,7 @@ ensure_jq() {
         *) echo "!! 没有 jq，也不认识这个架构: $(uname -m)" >&2; return 1 ;;
     esac
     echo ">> 系统里没有 jq，从镜像拿静态版 (${arch})"
-    fetch_url "https://mirror.pixl.xin/bundle/tools/jq-linux-${arch}" "$WORK"/jq.bin || return 1
+    fetch_url "https://hub.pixl.xin/bundle/tools/jq-linux-${arch}" "$WORK"/jq.bin || return 1
     install -m 755 "$WORK"/jq.bin /usr/local/bin/jq
     rm -f "$WORK"/jq.bin
     command -v jq >/dev/null 2>&1
@@ -129,7 +129,7 @@ issue_le() {
     echo -e "${GREEN}>> 从镜像安装 acme.sh 申请证书（不依赖系统里的 certbot）${NC}"
     rm -rf "$WORK"/acme.sh-src "$WORK"/acme.sh.tar.gz
     mkdir -p "$WORK"/acme.sh-src
-    fetch_url "https://mirror.pixl.xin/bundle/tools/acme.sh.tar.gz" "$WORK"/acme.sh.tar.gz || return 1
+    fetch_url "https://hub.pixl.xin/bundle/tools/acme.sh.tar.gz" "$WORK"/acme.sh.tar.gz || return 1
     tar tzf "$WORK"/acme.sh.tar.gz >/dev/null 2>&1 || return 1
     tar xzf "$WORK"/acme.sh.tar.gz -C "$WORK"/acme.sh-src --no-same-owner || return 1
     src=$(find "$WORK"/acme.sh-src -name acme.sh -type f | head -1 || true)
@@ -684,7 +684,7 @@ echo -e "${GREEN}>> RHEL 在线安装 sing-box ...${NC}"
     }
     sb_ok=0
     for i in 1 2 3; do
-        if fetch_sb "https://mirror.pixl.xin/bundle/singbox/sing-box-linux-${SB_ARCH}.tar.gz"; then sb_ok=1; break; fi
+        if fetch_sb "https://hub.pixl.xin/bundle/singbox/sing-box-linux-${SB_ARCH}.tar.gz"; then sb_ok=1; break; fi
         echo "!! sing-box 镜像第 ${i} 次没下完整"
         sleep $((i*2))
     done
@@ -1015,7 +1015,7 @@ if [[ "$GEN_SUB" =~ ^[Yy]$ ]]; then
 echo -e "${GREEN}>> 正在拉取并执行订阅配置脚本...${NC}"
   # 先清掉残留(旧文件/目录都会让 curl 写失败报 23)
   rm -rf "$WORK"/setup.sh
-  if curl -fsSL --retry 3 --connect-timeout 12 --max-time 90 -o "$WORK"/setup.sh https://mirror.pixl.xin/download/setup.sh; then
+  if curl -fsSL --retry 3 --connect-timeout 12 --max-time 90 -o "$WORK"/setup.sh https://hub.pixl.xin/download/setup.sh; then
     # setup.sh 只认位置参数 $1(不读 SUB_LINK 环境变量),按前缀自动识别协议
     # ⚠️ 本脚本开头已校验 EUID=0, 这里**不要再套 sudo**: 精简系统/root 直登的机器上
     # 可能根本没装 sudo, 套了会以 "sudo: command not found" 断在这一步(setup.sh 自己会处理权限)。
