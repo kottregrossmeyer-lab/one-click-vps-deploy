@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pixl</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ed5529' fill-rule='evenodd' d='M2 2h21v5h6v14h-6v5H12v5H2zm10 7v10h9V9z'/%3E%3C/svg%3E">
+<title>Pixl</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23008299' fill-rule='evenodd' d='M2 2h21v5h6v14h-6v5H12v5H2zm10 7v10h9V9z'/%3E%3C/svg%3E">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('pixl-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch{}</script>
 <style>
 :root{--bg:#0f1115;--card:#171a21;--bd:#2a2f3a;--fg:#e6e9ef;--mut:#8b93a3;--acc:#4f8cff;--ok:#3ecf8e;--bad:#ff6b6b}
@@ -66,7 +66,7 @@ pre{background:#05070a;border:1px solid var(--bd);border-radius:8px;padding:12px
 .cvhrow .l{font-size:12px;color:var(--fg);word-break:break-all}
 .cvhrow .row{margin-top:4px}
 .foot{margin:22px 0 8px;padding-top:12px;border-top:1px solid var(--bd);color:var(--mut);font-size:12px;line-height:1.7}.foot a{color:var(--acc);text-decoration:none}.foot a:hover{text-decoration:underline}
-:root{color-scheme:light;--bg:#f8f8f6;--paper:#edede9;--card:#fff;--bd:#ddded9;--fg:#1a1c1a;--mut:#626660;--acc:#124e43;--ink:#ed5529;--ok:#11644c;--bad:#b63726}
+:root{color-scheme:light;--bg:#f8f8f6;--paper:#edede9;--card:#fff;--bd:#ddded9;--fg:#1a1c1a;--mut:#626660;--acc:#124e43;--ink:#008299;--ok:#11644c;--bad:#b63726}
 :root[data-theme=dark]{color-scheme:dark;--bg:#151615;--paper:#292b29;--card:#1c1e1c;--bd:#383c38;--fg:#f1f2eb;--mut:#abafa8;--acc:#a1ddc9;--ink:#ff774f;--ok:#82d3af;--bad:#ff897d}
 [hidden],.hide,.sun,[data-theme=dark] .moon{display:none!important}
 [data-theme=dark] .sun{display:block!important}
@@ -131,11 +131,51 @@ input,textarea,select{font-size:16px}.foot div{gap:12px}footer.foot{gap:10px;fle
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 
 #quickContent{white-space:pre-line}
+ 
+:root{--bg:#fcfcfd;--paper:#f3f5f7;--bd:#e0e4e8;--fg:#161b23;--mut:#535f6d;--acc:#007386;--ink:#008299;--hint:#e5f3f5;--syntax:#7248aa}
+:root[data-theme=dark]{--bg:#15171b;--card:#1b1e24;--paper:#20242b;--bd:#343940;--fg:#e7ebf1;--mut:#acb5c1;--acc:#7edce5;--ink:#7edce5;--hint:#1b343b;--syntax:#d1adff}
+main{max-width:1300px;padding:0 44px}
+header{height:66px;border:0}button.brand{font-size:22px;letter-spacing:-.8px;gap:7px}button.brand svg{width:25px}
+#theme,#theme:hover{background:var(--paper);border:1px solid var(--bd);border-radius:24px;padding:2px;gap:1px;min-height:0}
+#theme button,.clip{background:transparent;color:var(--mut);display:grid;place-items:center;padding:0;width:32px;height:32px;border-radius:50%}
+#theme button[aria-pressed=true]{color:var(--acc);background:var(--card);box-shadow:0 1px 4px #0002}
+#tabs,#shells{display:flex;gap:28px;border-bottom:1px solid var(--bd)}
+#tabs button,#shells button,#rail button,.docLink{background:none;color:var(--mut);border-radius:0;padding:10px 0;font-size:14px;font-weight:500;border:0}
+#tabs button,#shells button{border-bottom:2px solid transparent;margin-bottom:-1px}
+#tabs button[aria-current],#shells button[aria-pressed=true]{color:var(--acc);border-color:var(--acc)}
+#layout{display:grid;grid-template-columns:205px minmax(0,840px);gap:clamp(42px,6vw,94px);padding:46px 0 76px}
+#rail{position:sticky;top:28px;align-self:start;display:grid;gap:3px;font-size:14px}
+#rail b{padding:6px 12px;margin-bottom:5px}
+#rail button,#rail a{padding:8px 12px;text-align:left;border-radius:6px}
+#rail a{margin:16px 12px 0;padding:16px 0;color:var(--mut);border-top:1px solid var(--bd);border-radius:0;text-decoration:none}
+#rail button[aria-current]{color:var(--acc);background:var(--hint)}
+#rail button:hover,.clip:hover{background:var(--paper);color:var(--acc)}
+#tabs button:hover,#shells button:hover,#rail a:hover,.docLink{color:var(--acc)}
+#landing,main.edit #landing{margin:0;padding:0}#choices{display:block}
+#headline,main.edit #headline{font-size:31px;letter-spacing:-.02em;font-weight:680}
+#summary,#choices p{font-size:15px;line-height:1.8;margin:10px 0 16px;color:var(--mut)}
+#choices h2{font-weight:640;font-size:21px;margin:0;color:var(--fg)}
+article{margin-top:34px;scroll-margin-top:24px}
+.snippet{background:var(--paper);border:1px solid var(--bd);border-radius:9px;overflow:hidden}
+#shells{padding:0 18px;gap:22px}
+#shells button{font:14px ui-monospace,Consolas,monospace}
+.codebox{position:relative}
+.codebox pre{border:none;border-radius:0;margin:0;padding:17px 50px 17px 18px;font:14px/1.8 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:none;color:var(--fg);max-height:none}
+.codebox code{font:inherit}
+.codebox strong{color:var(--syntax);font-weight:500}
+.codebox span{color:var(--acc)}
+.clip{position:absolute;right:8px;top:12px}
+.clip.done{color:var(--acc);font-size:19px}
+#note{margin:16px 0;border-left:3px solid var(--ink);padding:10px 14px;display:flex;gap:10px;font-size:14px;color:var(--mut);background:var(--hint)}
+#note b{color:var(--acc);font:700 15px/22px Georgia}
+main.edit #layout{display:block;max-width:840px;width:100%;margin:auto}
+main.edit #rail,#back{display:none}
+@media(max-width:900px){#rail{display:none}#layout{display:block;padding:32px 0 52px}main{padding:0 22px}}
+@media(max-width:600px){main{padding:0 16px}#tabs{gap:19px}#tabs button{font-size:13px}#actions{gap:4px}.langbtn .ic{display:none}.langbtn{padding:6px}#headline{font-size:27px}#choices h2{font-size:19px}.codebox pre{font-size:13px;padding-left:12px}#theme button{width:30px}article{margin-top:28px}}
 </style></head><body><div id="gate" class="hide"><div class="card"><b data-i="human">Human check</b><p class="sub" data-i="humanLead"></p><div id="tslot"></div><p id="gateMsg"></p><button class="sec" id="gateBack" data-i="back"></button></div></div><main>
 <header>
 <button class="brand" id="home" aria-label="Pixl"><svg viewBox="0 0 32 32" width="30" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M2 2h21v5h6v14h-6v5H12v5H2zm10 7v10h9V9z"/><path fill="var(--ink)" d="M14 11h5v6h-5z"/></svg>Pixl</button>
-<div id="actions"><button id="theme"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"><path class="moon" d="M21 13A9 9 0 0 1 11 3a8 8 0 0 0 10 10Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g></svg></button>
-<div class="lang" id="lang">
+<div id="actions"><div id="theme" role="group"><button data-mode="auto"><svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg></button><button data-mode="light"><svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button data-mode="dark"><svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z"/></svg></button></div><div class="lang" id="lang">
 <button class="langbtn" id="langbtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Language">
 <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.6 2.7 2.6 15.3 0 18"/><path d="M12 3c-2.6 2.7-2.6 15.3 0 18"/></svg>
 <span id="langlabel">English</span>
@@ -148,27 +188,16 @@ input,textarea,select{font-size:16px}.foot div{gap:12px}footer.foot{gap:10px;fle
 </div>
 </div>
 </header>
+<nav id="tabs"><button id="start" data-i="start"></button><button id="left" data-i="hy2T"></button><button id="right" data-i="subT"></button></nav><div id="layout">
+<aside id="rail"><b data-i="manual"></b>
+<button data-to="install" data-i="install"></button><button data-to="status" data-i="statusCmd"></button><button data-to="logs" data-i="logsCmd"></button><button data-to="clients" data-i="clients"></button>
+<a href="https://github.com/kottregrossmeyer-lab/one-click-vps-deploy" target="_blank" rel="noreferrer">GitHub ↗</a></aside><div id="bodycol">
 <section id="landing">
 <div id="intro"><button id="back" class="textbtn" hidden>← <span data-i="back"></span></button><h1 id="headline"></h1><p id="summary"></p></div>
-<div id="choices">
-<button class="choice" id="left">
-<svg viewBox="0 0 360 168" aria-hidden="true" class="diagram"><defs><g id="rack"><path fill="var(--paper)" d="M0 0 82 30 151 5 151 23 82 49 0 19Z"/><path fill="var(--card)" d="M0 0 69-25 151 5 82 30Z"/><path d="M82 30v19m-9-12-26-10M9 12l6 2m5 2 5 2"/><path d="M95 34l40-15" stroke="var(--ink)" stroke-width="3"/></g></defs>
-<path class="guide" d="M20 107 243 26M81 154l235-85M43 55l232 85M140 21l205 75"/>
-<g transform="translate(104 88)"><use href="#rack"/><use href="#rack" y="-24"/><use href="#rack" y="-48"/><path d="M53-45l19-7 27 10-19 7Z" fill="var(--ink)" stroke="none"/></g>
-</svg>
-<div class="label"><b id="leftT"></b><span aria-hidden="true">↗</span></div><p id="leftD"></p>
-</button>
-<button class="choice" id="right">
-<svg viewBox="0 0 360 168" aria-hidden="true" class="diagram">
-<path class="guide" d="M18 111 258 24M81 150l261-95M39 48l244 89M105 23l215 78"/>
-<g fill="var(--card)"><path d="M98 52 162 29 206 45 206 96 142 119 98 103Z"/><path d="M98 52l44 16 64-23m-64 23v51"/><path d="M155 77l38-14m-38 24 24-9m-24 19 31-11"/>
-<path fill="var(--paper)" d="M190 81 240 63 274 75 274 117 224 135 190 123Z"/><path d="M190 81l34 12 50-18m-50 18v42m10-34 29-11m-29 20 16-6m-16 15 26-10"/></g>
-<path stroke="var(--ink)" stroke-width="3" d="M67 67l51 19m-8-12 9 12-10 5M178 98l31 12m-8-12 9 12-10 5M257 102l38 14m-8-12 9 12-10 5"/>
-</svg>
-<div class="label"><b id="rightT"></b><span aria-hidden="true">↗</span></div><p id="rightD"></p>
-</button>
-</div>
-</section>
+<div id="choices"><article id="install"><h2 data-i="install"></h2><p data-i="installD"></p>
+<div class="snippet"><div id="shells"><button id="root">root</button><button id="sudo">sudo</button></div><div class="codebox"><pre><code id="installCode"></code></pre><button class="clip" data-copy="installCode"><svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg></button></div></div></article><div id="note"><b>i</b><span data-i="note"></span></div><article id="status"><h2 data-i="statusCmd"></h2><p data-i="statusD"></p>
+<div class="snippet"><div class="codebox"><pre><code id="statusCode"></code></pre><button class="clip" data-copy="statusCode"><svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg></button></div></div></article><article id="logs"><h2 data-i="logsCmd"></h2><p data-i="logsD"></p>
+<div class="snippet"><div class="codebox"><pre><code id="logsCode"></code></pre><button class="clip" data-copy="logsCode"><svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg></button></div></div></article><article id="clients"><h2 data-i="clients"></h2><p data-i="clientD"></p><button class="docLink" data-i="openConvert" id="openConvert"></button></article></div></section>
 <dialog id="privacy"><h2 data-i="notice"></h2><p id="noticeText"></p><a href="https://github.com/kottregrossmeyer-lab/one-click-vps-deploy" target="_blank" rel="noreferrer">github.com/kottregrossmeyer-lab/one-click-vps-deploy ↗</a><div class="row"><button id="dismiss" class="sec" data-i="back"></button><button id="agree" data-i="agree"></button></div></dialog>
 <dialog id="quick"><h2 id="quickTitle"></h2><div id="quickContent"></div><button class="sec" id="closeQuick" data-i="close"></button></dialog>
 <section id="work" hidden>
@@ -231,7 +260,7 @@ input,textarea,select{font-size:16px}.foot div{gap:12px}footer.foot{gap:10px;fle
 <div class="card diag hide" id="diagcard"><div class="sec first" data-i="diag_title">Auto diagnosis (after failure)</div><pre id="diagout" style="min-height:80px;max-height:45vh"></pre></div>
 <div class="card jobs hide" id="jobscard"><b data-i="recent">Recent jobs (this browser)</b><div id="jobs"></div></div>
 <button class="textbtn" id="forget" data-i="clearAll"></button></section>
-<footer class="foot"><div>Pixl</div><div><button class="textbtn" id="guide" data-i="help"></button><button class="textbtn" id="policy" data-i="privacy"></button><a href="https://github.com/kottregrossmeyer-lab/one-click-vps-deploy" target="_blank" rel="noreferrer">GitHub ↗</a></div></footer>
+</div></div><footer class="foot"><div>Pixl</div><div><button class="textbtn" id="guide" data-i="help"></button><button class="textbtn" id="policy" data-i="privacy"></button><a href="https://github.com/kottregrossmeyer-lab/one-click-vps-deploy" target="_blank" rel="noreferrer">GitHub ↗</a></div></footer>
 </main>
 <script>//---------------------------------------------------------------------
 //
@@ -2888,12 +2917,16 @@ $('cvgo').onclick=doConvert;
 $('cvlcp').onclick=e=>cvCopy(CVBUF.link,e.target);
 $('cvfclash').onclick=e=>cvCopy(CVBUF.clash,e.target);$('cvfsingbox').onclick=e=>cvCopy(CVBUF.singbox,e.target);$('cvfconf').onclick=e=>cvCopy(CVBUF.conf,e.target);$('cvfb64').onclick=e=>cvCopy(CVBUF.b64,e.target);
 const words={
- homeT:['部署与订阅','Deployment & subscriptions'],homeD:['新服务器从一键部署开始。已有节点或订阅链接，直接选择订阅转换。','Start with a new server or convert an existing subscription.'],
- hy2T:['一键部署','Deploy a server'],hy2D:['通过 SSH 在你的服务器上安装 Hysteria2 或 VLESS，并生成订阅。','Install Hysteria2 or VLESS over SSH and generate a subscription.'],
- subT:['订阅转换','Convert a subscription'],subD:['将已有节点转换为 Clash、sing-box 或小火箭可用的订阅。','Prepare your nodes for Clash, sing-box or Shadowrocket.'],
- choose:['你想把订阅放在哪里？','Where should your subscription live?'],
- setupT:['我有自己的服务器','Use my server'],setupD:['在自己的 VPS 上安装转换服务，订阅地址由你管理。','Host the converter on your VPS and manage the subscription URL yourself.'],
- convertT:['我没有服务器','Convert online'],convertD:['粘贴链接即可在线转换，生成的订阅有效期为 90 天。','Paste a link to generate a subscription valid for 90 days.'],
+ homeT:['快速开始','Quick start'],homeD:['在 Linux 服务器上安装 sing-box，配置 Hysteria2 或 VLESS。也可以选择上方的「一键部署」，通过 SSH 完成安装。','Install sing-box with Hysteria2 or VLESS on Linux, or select Deploy to install over SSH.'],
+ start:['快速开始','Quick start'],manual:['使用指南','Guide'],install:['脚本安装','Install script'],installD:['登录服务器，在终端中运行以下命令。按提示选择协议、端口和域名。','Run this in your server terminal, then follow the prompts for protocol, port and domain.'],
+ note:['安装前请备份已有配置。脚本会校验安装包，发现已有配置时默认停止。','Back up existing settings first. The script verifies the bundle and stops by default if a configuration exists.'],
+ statusCmd:['服务状态','Service status'],statusD:['安装完成后，检查 sing-box 是否显示 <code>active (running)</code>。','After installation, look for <code>active (running)</code> in the service status.'],
+ logsCmd:['运行日志','Service logs'],logsD:['查看最近 50 行日志并持续跟踪。按 <code>Ctrl + C</code> 退出查看，服务会继续运行。','Follow the last 50 lines. Press <code>Ctrl + C</code> to exit without stopping the service.'],
+ clients:['导入客户端','Client setup'],clientD:['将安装完成后输出的订阅地址添加到客户端。只有节点链接时，可先转换为 Clash、sing-box 或小火箭订阅。小火箭需要另外导入 RuleGlobal.conf。','Import the subscription URL from the installer. Convert individual links for Clash, sing-box or Shadowrocket. Import RuleGlobal.conf separately in Shadowrocket.'],
+ openConvert:['打开订阅转换 →','Convert links →'],auto:['跟随系统','System'],light:['浅色','Light'],dark:['深色','Dark'],clipCmd:['复制命令','Copy command'],
+ hy2T:['一键部署','Deploy'],hy2D:['通过 SSH 在你的服务器上安装 Hysteria2 或 VLESS，并生成订阅。','Install Hysteria2 or VLESS over SSH and generate a subscription.'],
+ subT:['订阅转换','Convert'],subD:['将已有节点转换为 Clash、sing-box 或小火箭可用的订阅。','Prepare your nodes for Clash, sing-box or Shadowrocket.'],
+ convertT:['订阅转换','Convert'],convertD:['粘贴 VLESS、Hysteria2 节点或订阅链接，生成的订阅有效期为 90 天。','Paste VLESS, Hysteria2 or subscription links. Profiles expire after 90 days.'],
  notice:['继续前，请了解','Before you continue'],agree:['我已了解，继续','Continue'],back:['返回','Back'],close:['关闭','Close'],
  priv:['平台不保存 SSH 登录密码或私钥。凭据经 HTTPS 发送，仅用于本次任务。加密任务凭证只留在当前页面内存中，刷新后需重新连接。','We do not save SSH passwords or private keys. Credentials travel over HTTPS for this job only. The encrypted ticket is held in memory and lost when you reload.'],
  cloud:['无需提供服务器登录密码或私钥。为方便客户端更新，转换后的配置包含节点凭据，会在 Cloudflare R2 托管 90 天。请妥善保管链接，你可以在本页提前撤销。','No SSH password or private key is needed. Converted profiles include node credentials and are hosted in Cloudflare R2 for 90 days. Keep links private. You can revoke them here.'],
@@ -2909,24 +2942,55 @@ const words={
  copyErr:['复制失败，请手动复制','Select the link to copy it manually'],docTitle:['Pixl · 部署与订阅','Pixl · Deploy & convert']
 };
 for(const [key,pair] of Object.entries(words)){I.zh[key]=pair[0];I.en[key]=pair[1]}
-const routes={'/':'home','/convert':'sub','/deploy':'hy2','/convert/server':'setup','/convert/online':'convert'};
+const routes={'/':'home','/convert':'convert','/deploy':'hy2','/convert/server':'convert','/convert/online':'convert'};
 let current='home',pending='',busy=false,proofs=new Map();
 const isForm=k=>['hy2','setup','convert'].includes(k);
 const text=(id,msg)=>$(id).textContent=msg;
-function changeTheme(mode){
- document.documentElement.dataset.theme=mode;
- try{localStorage.setItem('pixl-theme',mode)}catch{}
-}
-$('theme').onclick=()=>changeTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
-function paintNav(){
- const k=current,sub=k==='sub';
- text('headline',L(k+'T'));text('summary',L(sub?'choose':k+'D'));
- for(const [side,kind] of [['left',sub?'setup':'hy2'],['right',sub?'convert':'sub']]){
-   text(side+'T',L(kind+'T'));text(side+'D',L(kind+'D'));
+const media=matchMedia('(prefers-color-scheme:dark)');
+let scheme='auto',sudo=false;
+try{scheme=localStorage.getItem('pixl-theme')||'auto'}catch{}
+function renderScheme(){
+ document.documentElement.dataset.theme=scheme==='auto'?(media.matches?'dark':'light'):scheme;
+ for(const b of document.querySelectorAll('[data-mode]')){
+  b.title=L(b.dataset.mode);b.setAttribute('aria-label',b.title);
+  b.setAttribute('aria-pressed',scheme===b.dataset.mode);
+  b.onclick=()=>{scheme=b.dataset.mode;try{localStorage.setItem('pixl-theme',scheme)}catch{}renderScheme()};
  }
- $('theme').title=L('theme');$('theme').setAttribute('aria-label',L('theme'));
- text('noticeText',L(pending==='/convert/online'?'cloud':'priv'));
- if(k==='convert'&&INFO?.public&&!INFO.owner)text('quota',L('cv_limit'));
+}
+media.addEventListener('change',renderScheme);
+function commands(){
+ const p=sudo?'sudo ':'';
+ $('root').setAttribute('aria-pressed',!sudo);$('sudo').setAttribute('aria-pressed',sudo);
+ $('installCode').innerHTML='(\n  <strong>file</strong>=$(mktemp) || exit 1\n  trap \'rm -f -- "$file"\' EXIT\n  <strong>curl</strong> -fsSL --retry 3 <span>https://mirror.pixl.xin/bundle/hy2.sh</span> -o "$file" &&\n  <strong>'+p+'bash</strong> "$file"\n)';
+ $('statusCode').innerHTML='<strong>'+p+'systemctl</strong> status sing-box --no-pager';
+ $('logsCode').innerHTML='<strong>'+p+'journalctl</strong> -u sing-box -n 50 -f';
+}
+$('root').onclick=()=>{sudo=false;commands()};$('sudo').onclick=()=>{sudo=true;commands()};
+commands();
+for(const b of document.querySelectorAll('[data-copy]')){
+ const icon=b.innerHTML;
+ b.onclick=async()=>{
+ const el=$(b.dataset.copy);
+ try{await navigator.clipboard.writeText(el.textContent);b.textContent='✓';b.classList.add('done');
+ clearTimeout(b.reset);b.reset=setTimeout(()=>{b.innerHTML=icon;b.classList.remove('done')},1600)}
+ catch{getSelection().selectAllChildren(el);b.title=L('copyErr')}
+ };
+}
+const rail=[...document.querySelectorAll('[data-to]')];
+function highlight(){
+ const item=rail.filter(b=>$(b.dataset.to).getBoundingClientRect().top<=innerHeight*.38).pop()||rail[0];
+ rail.forEach(b=>b.toggleAttribute('aria-current',item===b));
+}
+rail.forEach(b=>b.onclick=()=>{$(b.dataset.to).scrollIntoView();rail.forEach(x=>x.toggleAttribute('aria-current',x===b))});
+addEventListener('scroll',highlight,{passive:true});
+function paintNav(){
+ text('headline',L(current+'T'));text('summary',L(current+'D'));
+ for(const [id,k] of [['start','home'],['left','hy2'],['right','convert']])$(id).toggleAttribute('aria-current',current===k);
+ renderScheme();highlight();
+ document.querySelectorAll('[data-copy]').forEach(b=>{b.title=L('clipCmd');b.setAttribute('aria-label',b.title)});
+ $('theme').setAttribute('aria-label',L('theme'));
+ text('noticeText',L(routes[pending]==='convert'?'cloud':'priv'));
+ if(current==='convert'&&INFO?.public&&!INFO.owner)text('quota',L('cv_limit'));
 }
 function clearSecrets(){
  for(const id of ['pw','key','link','link2','cvin','tok'])$(id).value='';
@@ -2947,13 +3011,12 @@ function page(path,mode='push',allowed=false){
  if(isForm(k)){$('script').value=k;sel();renderTokenHint();loadInfo()}
  paintNav();window.scrollTo(0,0);
 }
-$('left').onclick=()=>page(current==='sub'?'/convert/server':'/deploy');
-$('right').onclick=()=>page(current==='sub'?'/convert/online':'/convert');
-$('home').onclick=()=>page('/');
-$('back').onclick=()=>page(['setup','convert'].includes(current)?'/convert':'/');
+$('left').onclick=()=>page('/deploy');
+$('right').onclick=$('openConvert').onclick=()=>page('/convert');
+$('start').onclick=$('back').onclick=$('home').onclick=()=>page('/');
 $('agree').onclick=()=>{$('privacy').close();page(pending,'push',true)};
 $('dismiss').onclick=()=>$('privacy').close();
-$('privacy').onclose=()=>{if(!isForm(current)&&isForm(routes[location.pathname]))history.replaceState(null,'',current==='sub'?'/convert':'/')};
+$('privacy').onclose=()=>{if(!isForm(current)&&isForm(routes[location.pathname]))history.replaceState(null,'','/')};
 window.onpopstate=()=>{if($('privacy').open)$('privacy').close();page(location.pathname,'pop')};
 function popup(title,content){
  text('quickTitle',title);$('quickContent').replaceChildren(content);$('quick').showModal();
@@ -3022,8 +3085,9 @@ $('go').onclick=()=>requestAction(()=>run(true));
 $('godiag').onclick=()=>requestAction(runDiagJob);
 $('cvgo').onclick=()=>requestAction(doConvert);
 applyLang();
+if(location.pathname.startsWith('/convert/'))history.replaceState(null,'','/convert');
 const initial=location.pathname;
-if(isForm(routes[initial])){page(initial.startsWith('/convert/')?'/convert':'/','init');page(initial,'init')}
+if(isForm(routes[initial])){page('/','init');page(initial,'init')}
 else page(initial,'init');
 
 </script></body></html>
