@@ -724,7 +724,7 @@ save_issued() {
 #   原来写死 /var/www/html —— Debian 默认站 root 是 /var/www/html, 但 RHEL/Rocky/Alma 默认站
 #   root 是 /usr/share/nginx/html! 写 /var/www/html → acme webroot 验证必然 404 → 脚本退回
 #   standalone → acme.sh conf 变成 Le_Webroot='no' → 之后 cron 续签用 standalone 撞 nginx 的 80
-#   永久失败(192.220.52.8 的证书 12-13 过期就是这么来的)。
+#   永久失败(历史测试机 的证书 12-13 过期就是这么来的)。
 detect_acme_webroot() {
   local candidate probe
   systemctl is-active --quiet nginx || systemctl start nginx >/dev/null 2>&1 || true
@@ -757,7 +757,7 @@ case "$MODE" in
       # ⚠️ 用 **webroot** 验证, 不要再用 standalone + 停/起 nginx(2026-11-29 修, 事故教训):
       #    standalone 必须独占 80 → 只能先 `systemctl stop nginx`; 而 acme.sh 的续签 cron
       #    **每次都会先跑 pre-hook 再判断"还没到续期时间"**, 于是 skip 掉、post-hook 不执行
-      #    → nginx 被停在那里再也没起来, 订阅 51200 直接 connection refused(实测 192.220.52.8,
+      #    → nginx 被停在那里再也没起来, 订阅 51200 直接 connection refused(实测 历史测试机,
       #    Nov 28 04:51 停的, 一直到 Nov 29 15:41 用户报障才发现)。
       #    webroot 让 nginx 一直活着: 只要 80 上的默认站能对外提供 /.well-known/acme-challenge/ 就行。
       systemctl start nginx >/dev/null 2>&1 || true
