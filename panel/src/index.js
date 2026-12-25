@@ -8,8 +8,8 @@ import PAGE from './page.html';
 import { SHADOWROCKET_CONF, LEGACY_CONF } from './shadowrocket-conf.js';
 import { convertInput } from './convert.js';
 
-// Where the three scripts are downloaded from. Anyone deploying their own copy can point
-// these at their own mirror with SETUP_URL / NEXUS_URL / HY2_URL, or move the whole set with
+// Where the two scripts are downloaded from. Anyone deploying their own copy can point
+// these at their own mirror with SETUP_URL / HY2_URL, or move the whole set with
 // SCRIPT_BASE. Defaults = the public repo on GitHub.
 const DEFAULT_BASE = 'https://raw.githubusercontent.com/kottregrossmeyer-lab/one-click-vps-deploy/main';
 const SCRIPTS = {

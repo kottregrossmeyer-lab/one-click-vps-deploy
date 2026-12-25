@@ -1,10 +1,9 @@
 # Contributing
 
-This repository contains three independent one-click scripts:
+This repository contains two independent one-click scripts:
 
 - `subconverter/` — subscription conversion service (pure Python + nginx)
 - `hy2-bundle/` — one-click VPS node deployment (sing-box, Hysteria2 / VLESS+Reality)
-- `nexus.sh` — PVE VM creation script
 
 ## Workflow
 

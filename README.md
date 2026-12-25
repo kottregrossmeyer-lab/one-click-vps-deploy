@@ -1,20 +1,19 @@
 # one-click-vps-deploy — sing-box / Hysteria2 / VLESS+Reality deployment toolkit
 
-> Three scripts and a web panel for running a self-hosted proxy stack: VPS node deployment, subscription conversion, PVE VM creation, and a browser panel. No dependencies beyond the target's own tools. Works on the listed distros. Every credential is generated on the target at deploy time; the repository contains no keys.
+> Two scripts and a web panel for running a self-hosted proxy stack: VPS node deployment, subscription conversion, and a browser panel. No dependencies beyond the target's own tools. Works on the listed distros. Every credential is generated on the target at deploy time; the repository contains no keys.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![ci](https://github.com/kottregrossmeyer-lab/one-click-vps-deploy/actions/workflows/ci.yml/badge.svg)](https://github.com/kottregrossmeyer-lab/one-click-vps-deploy/actions/workflows/ci.yml)
 
 ## What's inside
 
-The repository has three scripts and a web panel:
+The repository has two scripts and a web panel:
 
 | # | Script | Purpose |
 |---|--------|---------|
 | 1 | `subconverter/setup.sh` | Subscription conversion service (sing-box / Clash / v2rayN) |
 | 2 | `hy2-bundle/hy2.sh` | One-click VPS node deployment (Hysteria2 / VLESS+Reality) |
-| 3 | `nexus.sh` | One-click PVE virtual machine creation |
-| 4 | `panel/` | Web UI: connect to a VPS from the browser and run the scripts in this repository (Cloudflare Worker, no local environment required) |
+| 3 | `panel/` | Web UI: connect to a VPS from the browser and run the scripts in this repository (Cloudflare Worker, no local environment required) |
 
 Supported systems: Debian 12/13, Ubuntu 20.04–24.04, RHEL 9 / Rocky 9 / AlmaLinux 9 (amd64 / arm64).
 
@@ -79,20 +78,7 @@ Deploys a sing-box node on a fresh VPS with an interactive protocol choice:
 curl -fsSL -o /tmp/hy2.sh https://hub.pixl.xin/bundle/hy2.sh && sudo bash /tmp/hy2.sh
 ```
 
-## 3. PVE VM creation (nexus.sh)
-
-Creates a new virtual machine (QEMU/KVM) on a PVE host:
-
-- Detects the image OS (Debian / RedHat family) and configures package repositories
-- Interactive choice of network bridge, static IP / DHCP
-- Sets the root password, creates a sudo / wheel user, optional SSH public-key injection
-- Grows the system disk only (never shrinks); supports multiple distributions
-
-```bash
-curl -fsSL -o /tmp/nexus.sh https://hub.pixl.xin/download/nexus.sh && sudo bash /tmp/nexus.sh
-```
-
-## 4. Web panel (panel/)
+## 3. Web panel (panel/)
 
 If you do not want a terminal, or you are on a phone: open <https://page.pixl.xin>, enter the IP / port / account (or a private key), choose a script and run it. Logs stream back live, and the panel extracts the subscription URLs, labels their purpose, and lets you copy them.
 

@@ -22,7 +22,6 @@ TURNSTILE_SITEKEY = ""
 # own mirror if GitHub is slow where your users are.
 # SCRIPT_BASE = "https://cdn.example.com/one-click"
 # SETUP_URL = "https://example.com/download/setup.sh"
-# NEXUS_URL = "https://example.com/download/nexus.sh"
 # HY2_URL = "https://example.com/bundle/hy2.sh"
 
 [[ratelimits]]
